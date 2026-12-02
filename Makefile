@@ -1,5 +1,8 @@
 PYTHON ?= python3
-SHELL_SCRIPTS := $(wildcard *.sh shell/*.sh tests/*.sh evals/*.sh .github/scripts/*.sh)
+# Suffixed scripts plus extensionless ones found by shebang (bin/keystash,
+# agents/bin/agent-link), so a new helper is linted without editing this list.
+SHELL_SCRIPTS := $(shell { git ls-files '*.sh' '*.bash'; \
+	git grep -lIE '^#!.*(ba|da|k|z)?sh' -- .; } | sort -u)
 
 .PHONY: check lint test test-agents smoke
 
