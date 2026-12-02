@@ -231,6 +231,23 @@ CASES = [
     ("env -iS 'sudo id'", True, True),
     ("env --split='sudo id'", True, True),
     ("env -S 'A=1' ls", False, False),
+    # a quoted command string may contain a path, so keep it whole
+    ("watch 'sudo ls /tmp'", True, True),
+    ("watch 'pkill -f server /tmp'", True, True),
+    ("watch 'ls /tmp'", False, False),
+    # every find -exec clause counts, including one after `;`
+    ("find . -exec echo {} + -exec sudo rm {} +", True, True),
+    ("find . -exec echo {} \\; -exec sudo rm {} \\;", True, True),
+    ("find . -exec echo {} +", False, False),
+    # ANSI-C quoting keeps a leading $ on the token
+    ("bash -c $'sudo id'", True, True),
+    ("env -S$'sudo id'", True, True),
+    ("watch $'sudo ls'", True, True),
+    ("bash -c $'echo hi'", False, False),
+    # getopt_long accepts an unambiguous prefix of a value-taking option
+    ("env --uns HOME sudo id", True, True),
+    ("timeout --sig KILL 10 sudo id", True, True),
+    ("env --unset HOME ls", False, False),
 ]
 
 

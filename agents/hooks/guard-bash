@@ -17,13 +17,15 @@ The command is tokenized like a shell would (quotes, ;, &&, ||, |) and each
 
 This prevents accidents, not a determined adversary. It does follow the
 shapes an agent reaches for without meaning to evade: `sh -c` (attached or
-separate), a heredoc a shell runs, `$(...)` in a body with an unquoted
-delimiter, wrappers by path, `env -S`, `xargs`, and `find -exec`. It cannot
-follow `eval`, a shell reading a script from stdin (`echo 'sudo id' | bash`),
-`source` of a file, an executable invoked by path, or encoding tricks. The
-current branch is read from `git -C <dir>` or the hook's cwd, so
-`cd other && git push` is judged against the cwd's branch. Pair with
-server-side branch protection, and use a sandbox if the agent is untrusted.
+separate), a quoted command string (`watch 'sudo ls'`), a heredoc a shell
+runs, `$(...)` in a body with an unquoted delimiter, wrappers by path,
+`env -S`, getopt abbreviations of their options, `xargs`, and every
+`find -exec`. It cannot follow `eval`, a shell reading a script from stdin
+(`echo 'sudo id' | bash`), `source` of a file, an executable invoked by path,
+or encoding tricks. The current branch is read from `git -C <dir>` or the
+hook's cwd, so `cd other && git push` is judged against the cwd's branch.
+Pair with server-side branch protection, and use a sandbox if the agent is
+untrusted.
 """
 from __future__ import annotations
 
@@ -188,6 +190,7 @@ LOOKUP_OPTS = {"-v", "-V"}  # `command -v sudo` only looks the name up
 ASSIGNMENT = re.compile(r"^\w+=")
 # Interpreting these means a heredoc body is code that runs, not data.
 SHELLS = {"sh", "bash", "dash", "zsh", "ksh", "ash"}
+FIND_EXEC = {"-exec", "-execdir", "-ok", "-okdir"}
 
 
 def skip_heredocs(cmd: str, i: int, delims: list[str]) -> int:
@@ -373,7 +376,9 @@ def command_word(seg: list[str]) -> tuple[str, list[str], str | None]:
             value_opts, skip = WRAPPERS[base]
         elif wrapper and t.startswith("-"):  # getopt options precede positionals
             if t.startswith("--"):
-                if name in value_opts and "=" not in t:
+                # getopt_long accepts an unambiguous prefix: `env --uns HOME`.
+                if "=" not in t and any(
+                        o.startswith("--") and o.startswith(name) for o in value_opts):
                     i += 1
             else:
                 # Short options cluster: `env -iu HOME` is `-i -u HOME`.
@@ -391,11 +396,23 @@ def command_word(seg: list[str]) -> tuple[str, list[str], str | None]:
         i += 1
     if i >= len(seg):
         return "", [], wrapper
-    # /usr/bin/sudo is sudo; wrapper reports what consumed the prefix
-    return seg[i].rsplit("/", 1)[-1], seg[i + 1:], wrapper
+    # /usr/bin/sudo is sudo; a quoted string may contain a path, so keep it whole
+    word = seg[i] if " " in seg[i] else seg[i].rsplit("/", 1)[-1]
+    return word, seg[i + 1:], wrapper
+
+
+def check_fragment(text: str) -> str | None:
+    """Check a command string held as one token.
+
+    ANSI-C quoting keeps its `$` on the token (`bash -c $'sudo id'` arrives as
+    `$sudo id`), which would otherwise become the command word `$sudo`.
+    """
+    return check(text[1:] if text.startswith("$") else text)
 
 
 def check_command(seg: list[str]) -> str | None:
+    if seg and seg[0] in FIND_EXEC:  # the clause after `\;` starts a segment
+        return check_fragment(" ".join(seg[1:]))
     word, args, wrapper = command_word(seg)
     if wrapper == "env":
         # `env -S`, `--split-string` (and getopt abbreviations) and the
@@ -411,13 +428,13 @@ def check_command(seg: list[str]) -> str | None:
                 attached = a.split("S", 1)[1]  # `-S'id'` tokenizes as -Sid
                 value = attached or (seg[j + 1] if j + 1 < len(seg) else None)
             if value:
-                reason = check(value)
+                reason = check_fragment(value)
                 if reason:
                     return reason
     if " " in word:
         # `watch 'sudo ls'` passes the quoted string to `sh -c`; shlex keeps it
         # as one token, so the command word here is the whole string.
-        reason = check(word)
+        reason = check_fragment(word)
         if reason:
             return reason
         parts = word.split()  # a whitespace-only word splits to nothing
@@ -428,25 +445,27 @@ def check_command(seg: list[str]) -> str | None:
         for j, a in enumerate(args):
             if a == "<<<":
                 if j + 1 < len(args):
-                    return check(args[j + 1])
+                    return check_fragment(args[j + 1])
             elif a.startswith("-") and not a.startswith("--") and "c" in a[1:]:
                 attached = a.split("c", 1)[1]  # `-c'id'` tokenizes as -cid
                 if attached:
-                    return check(attached)
+                    return check_fragment(attached)
                 if j + 1 < len(args):
-                    return check(args[j + 1])
+                    return check_fragment(args[j + 1])
     if word == "find":
         # -exec runs a command; its arguments stop at `;` (a segment boundary)
         # or `+`.
         for j, a in enumerate(args):
-            if a in ("-exec", "-execdir", "-ok", "-okdir"):
+            if a in FIND_EXEC:
                 rest = []
                 for b in args[j + 1:]:
                     if b == "+":
                         break
                     rest.append(b)
                 if rest:
-                    return check(" ".join(rest))
+                    reason = check_fragment(" ".join(rest))
+                    if reason:  # a later clause may hold the command
+                        return reason
     if word == "sudo":
         return ("sudo can't prompt here. Give the user the root commands in one "
                 "copy-paste block per host and wait for them to confirm.")
