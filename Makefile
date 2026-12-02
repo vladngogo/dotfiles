@@ -1,15 +1,16 @@
 PYTHON ?= python3
-# Suffixed scripts plus extensionless ones found by shebang (bin/keystash,
-# agents/bin/agent-link), so a new helper is linted without editing this list.
-SHELL_SCRIPTS := $(shell { git ls-files '*.sh' '*.bash'; \
-	git grep -lIE '^#!.*(ba|da|k|z)?sh' -- .; } | sort -u)
 
 .PHONY: check lint test test-agents smoke
 
 check: lint test test-agents
 
+# Tracked shell scripts by suffix, plus extensionless ones found by shebang
+# (bin/keystash, agents/bin/agent-link), so a new helper needs no edit here.
+# The list is built in the recipe: make 3.81 (macOS) starts a comment at the
+# `#` of a shebang inside `$(shell ...)`.
 lint:
-	shellcheck $(SHELL_SCRIPTS)
+	@shellcheck $$({ git ls-files '*.sh' '*.bash'; \
+		git grep -lIE '^#!.*(ba|da|k|z)?sh' -- .; } | sort -u)
 
 test:
 	$(PYTHON) -m unittest discover -s tests -v
