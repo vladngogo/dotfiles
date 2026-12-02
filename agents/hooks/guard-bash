@@ -45,7 +45,7 @@ SECRET_PATTERNS = [
 SECRET_ALLOWED = re.compile(r"\.env\.(example|sample|template|dist)$")
 
 PROTECTED = {"main", "master"}
-SEPARATORS = {";", "&&", "||", "|", "|&", "&", "(", ")", "\n"}
+SEPARATORS = {";", "&&", "||", "|", "|&", "&", "(", ")", "{", "}", "\n"}
 GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 PUSH_OPTS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 PUSH_ALL = {"--all", "--mirror", "--branches"}
@@ -277,6 +277,14 @@ def substitutions(cmd: str) -> list[str]:
     return found
 
 
+def comment_starts(cmd: str, i: int) -> bool:
+    """A `#` starts a comment at a word boundary: input start, space or operator."""
+    if i == 0:
+        return True
+    prev = cmd[i - 1]
+    return (prev.isspace() or prev in ";|&()") and not escaped_at(cmd, i - 1)
+
+
 def escaped_at(cmd: str, i: int) -> bool:
     """True when cmd[i] follows an odd number of backslashes."""
     n, k = 0, i - 1
@@ -312,7 +320,7 @@ def one_line(cmd: str) -> str:
                 quote = None
         elif c in "'\"":
             quote = c
-        elif c == "#" and (i == 0 or (cmd[i - 1].isspace() and not escaped_at(cmd, i - 1))):
+        elif c == "#" and comment_starts(cmd, i):
             while i < len(cmd) and cmd[i] != "\n":
                 i += 1
             continue
@@ -374,6 +382,8 @@ def command_word(seg: list[str]) -> tuple[str, list[str], str | None]:
         elif base in WRAPPERS:
             wrapper = base
             value_opts, skip = WRAPPERS[base]
+        elif wrapper and t == "--":  # end of options: the next word is the command
+            wrapper, value_opts, skip = None, set(), skip
         elif wrapper and t.startswith("-"):  # getopt options precede positionals
             if t.startswith("--"):
                 # getopt_long accepts an unambiguous prefix: `env --uns HOME`.
@@ -405,8 +415,10 @@ def check_fragment(text: str) -> str | None:
     """Check a command string held as one token.
 
     ANSI-C quoting keeps its `$` on the token (`bash -c $'sudo id'` arrives as
-    `$sudo id`), which would otherwise become the command word `$sudo`.
+    `$sudo id`), which would otherwise become the command word `$sudo`, and
+    its `\n` is a real separator in bash, so decode it before scanning.
     """
+    text = re.sub(r"\\n|\\r", "\n", text)
     return check(text[1:] if text.startswith("$") else text)
 
 
@@ -421,6 +433,9 @@ def check_command(seg: list[str]) -> str | None:
             name = a.split("=", 1)[0]
             value = None
             if a in ("-S", "--split-string"):
+                value = seg[j + 1] if j + 1 < len(seg) else None
+            elif (a != "--" and a.startswith("--") and "=" not in a
+                  and "--split-string".startswith(a)):
                 value = seg[j + 1] if j + 1 < len(seg) else None
             elif a.startswith("--") and "=" in a and "--split-string".startswith(name):
                 value = a.split("=", 1)[1]

@@ -244,10 +244,25 @@ CASES = [
     ("env -S$'sudo id'", True, True),
     ("watch $'sudo ls'", True, True),
     ("bash -c $'echo hi'", False, False),
+    ("bash -c $'cd /tmp\nsudo id'", True, True),
+    ("bash -c $'cd /tmp\necho hi'", False, False),
     # getopt_long accepts an unambiguous prefix of a value-taking option
     ("env --uns HOME sudo id", True, True),
     ("timeout --sig KILL 10 sudo id", True, True),
     ("env --unset HOME ls", False, False),
+    # `#` after an operator is a comment; a kept apostrophe must not break the scan
+    ("echo hi;# it's fine\nsudo reboot", True, True),
+    ("echo hi;# sudo reboot", False, False),
+    ("echo hi;# don't panic", False, False),
+    # an abbreviated --split-string with a separate value
+    ("env --split 'sudo id'", True, True),
+    # a bare `--` ends option parsing instead of eating the command
+    ("env -- sudo id", True, True),
+    ("find . | xargs -- sudo rm", True, True),
+    ("env -- ls", False, False),
+    # a function body is not a single opaque token
+    ("f() { sudo id; }; f", True, True),
+    ("f() { echo hi; }; f", False, False),
 ]
 
 
