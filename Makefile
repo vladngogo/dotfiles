@@ -6,14 +6,16 @@ check: lint test test-agents
 
 # Tracked shell scripts by suffix, plus extensionless ones found by a shebang
 # on line 1 (bin/keystash, agents/bin/agent-link), so a new helper needs no
-# edit here. awk stops at line 1 so a documentation fence quoting `#!/bin/bash`
-# is not passed to shellcheck; the `[/ ]` before the name keeps `fish` out.
-# The list is built in the recipe: make 3.81 (macOS) starts a comment at the
-# `#` of a shebang inside `$(shell ...)`.
+# edit here. Only line 1 is read, so a documentation fence quoting
+# `#!/bin/bash` is not passed to shellcheck; `[/ ]` before the name keeps
+# `fish` out. Built in the recipe because make 3.81 (macOS) starts a comment at
+# the `#` of a shebang inside `$(shell ...)`.
 lint:
-	@shellcheck $$({ git ls-files '*.sh' '*.bash'; \
-		git ls-files -z | xargs -0 awk 'FNR == 1 && /^#!.*[/ ](ba|da|k|z)?sh([[:space:]]|$$)/ { print FILENAME }'; \
-		} | sort -u)
+	@shellcheck $$( { git ls-files '*.sh' '*.bash'; \
+		git ls-files | while IFS= read -r f; do \
+			head -n 1 "$$f" 2>/dev/null | grep -qE '^#!.*[/ ](ba|da|k|z)?sh([[:space:]]|$$)' \
+				&& printf '%s\n' "$$f"; \
+		done; } | sort -u )
 
 test:
 	$(PYTHON) -m unittest discover -s tests -v
