@@ -178,7 +178,7 @@ to `corgi` too.
 Corgi normally installs its launcher at `~/.local/bin/corgi`. Ensure
 `~/.local/bin` is on PATH (open a new shell after the upstream installer updates
 your shell configuration). Run `corgi update` to update an existing installation.
-Fresh installations bootstrap release `20261030T200700Z-f539bbadd798`. To bump
+Fresh installations bootstrap release `20261106T233845Z-03c72b717526`. To bump
 that baseline, review the new versioned `releases/<version>/install.sh`, update
 both `version` and `expected` in `install_corgi()`, and rerun the checks below.
 
@@ -234,7 +234,15 @@ Input is stored byte for byte, so pressing Enter before Ctrl-D adds a trailing n
 ## Structure
 
 ```
-bin/keystash        — save secrets and generate RSA keys privately (→ ~/.local/bin)
+setup.sh            — bootstrap the shared toolchain and run setup/manage.py
+install.sh          — config-only installer
+Brewfile            — shared packages and runtimes
+Makefile            — local and CI checks
+setup/              — setup orchestration, editor provisioning and connection notes
+shell/env.sh        — shared Bash/Zsh environment
+bin/
+  dotfiles          — setup command available from any directory (→ ~/.local/bin)
+  keystash          — save secrets and generate RSA keys privately (→ ~/.local/bin)
 nvim/
   init.lua          — single-file nvim config (lazy.nvim, telescope, gitsigns, native LSP, etc.)
   lazy-lock.json    — plugin lockfile
@@ -251,12 +259,14 @@ agents/             — shared agent skills, hooks and tools
   bin/agent-eval    — eval loop: run cases in parallel worktrees, grade, compare (→ ~/.local/bin)
   bin/agent-link    — attach repos/<repo>.md to a repo as CLAUDE.local.md, uncommitted
   repos/<repo>.md   — personal notes for one repo
-  tests/            — `python3 -m unittest discover -s agents/tests`
+  tests/            — agent tools, hooks and CI review tests
 claude/             — thin Claude Code adapter
   settings.json     — deny reads of secrets, allow read-only system queries, wires the guard and lint hooks
   merge-settings    — merge settings.json into ~/.claude/settings.json (install.sh)
 opencode/           — thin OpenCode V2 adapter
   install           — link shared skills and archive stale integrations
+evals/              — reviewer replay cases and recorded comparison results
+.github/            — CI workflows, review prompt and review helper scripts
 ```
 
 ### Agents
@@ -332,11 +342,13 @@ and a sandbox are the real boundaries.
 ### Checks
 
 ```bash
-shellcheck install.sh setup.sh shell/env.sh tests/smoke_nvim.sh
-python3 -m unittest discover -s tests -v
-python3 -m unittest discover -s agents/tests -v
-bash tests/smoke_nvim.sh  # networked; needs the editor toolchain on PATH
+make check              # ShellCheck and both Python test suites
+make smoke              # networked; needs the editor toolchain on PATH
 ```
+
+Individual checks are `make lint`, `make test`, and `make test-agents`.
+Set `PYTHON` to select an interpreter, for example `make check PYTHON=python3.11`.
+The default `make` target is `check`; the networked smoke test is opt-in.
 
 CI runs the tests and editor smoke check on Ubuntu and Apple Silicon macOS.
 The smoke check uses a disposable home, installs the locked plugins, checks
