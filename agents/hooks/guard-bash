@@ -372,6 +372,13 @@ def command_word(seg: list[str]) -> tuple[str, list[str]]:
 
 def check_command(seg: list[str]) -> str | None:
     word, args = command_word(seg)
+    if " " in word:
+        # `watch 'sudo ls'` passes the quoted string to `sh -c`; shlex keeps it
+        # as one token, so the command word here is the whole string.
+        reason = check(word)
+        if reason:
+            return reason
+        word = word.split()[0]
     if word in SHELLS:
         # `bash -c 'sudo id'` and `bash <<< 'sudo id'` run the same text a
         # heredoc does; a script fed on stdin still can't be followed.

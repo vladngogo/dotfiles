@@ -185,6 +185,15 @@ CASES = [
     ("echo hi # `sudo -l`", False, False),
     ("cat <<'EOF'\n$(sudo id)\nEOF", False, False),
     ("bash <<EOF\n$(sudo id)\nEOF", True, True),
+    # a quoted multi-word command word is a command string (`watch` uses sh -c)
+    ("watch 'sudo ls'", True, True),
+    ("watch 'pkill -f server'", True, True),
+    ("env -S 'sudo id'", True, True),
+    ('bash -c "git push origin main"', True, True),
+    ("watch 'ls -la'", False, False),
+    ("grep 'sudo apt' README.md", False, False),
+    ("echo 'sudo ls'", False, False),
+    ('git commit -m "document sudo and pkill handling"', False, False),
 ]
 
 
