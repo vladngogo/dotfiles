@@ -235,7 +235,7 @@ def substitutions(cmd: str) -> list[str]:
     quote = None
     while i < len(cmd):
         c = cmd[i]
-        if c == "\\":
+        if c == "\\" and quote != "'":  # inside single quotes it is literal
             i += 2
             continue
         if quote == "'":
@@ -308,7 +308,9 @@ def one_line(cmd: str) -> str:
         elif c == "\n":
             if pending:
                 segs = segments(tokenize("".join(out[line_start:])))
-                runs_a_shell = bool(segs) and command_word(segs[-1])[0] in SHELLS
+                # The heredoc belongs to the command before `<<`, which need not
+                # be the last element: `bash <<EOF 2>&1 | tee log` still runs it.
+                runs_a_shell = any(command_word(s)[0] in SHELLS for s in segs)
                 if not runs_a_shell:
                     i = skip_heredocs(cmd, i, pending)
                 pending = []
@@ -385,7 +387,9 @@ def check(cmd: str) -> str | None:
         reason = check(inner)  # shorter each time; handles nesting
         if reason:
             return reason
-    tokens = tokenize(cmd)
+    # One scan for all three checks: heredoc bodies and comments are data here
+    # too, so a file written with a root command in it is not a root command.
+    tokens = tokenize(one_line(cmd))
     reason = check_secrets(tokens)
     if reason:
         return reason
@@ -395,7 +399,7 @@ def check(cmd: str) -> str | None:
             reason = check_push(*parsed)
             if reason:
                 return reason
-    for seg in segments(tokenize(one_line(cmd))):
+    for seg in segments(tokens):
         reason = check_command(seg)
         if reason:
             return reason

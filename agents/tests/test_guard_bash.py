@@ -158,6 +158,17 @@ CASES = [
     ("sh <<EOF\npkill -f server\nEOF", True, True),
     ("cat <<'EOF' | bash\nsudo reboot\nEOF", True, True),
     ("bash -s <<'EOF'\necho hi\nEOF", False, False),
+    # the heredoc belongs to the command before `<<`, not the pipeline's last
+    ("bash <<'EOF' 2>&1 | tee /tmp/out\nsudo id\nEOF", True, True),
+    ("bash <<EOF | cat\npkill -f server\nEOF", True, True),
+    ("bash <<EOF | wc -l\necho hi\nEOF", False, False),
+    # a backslash inside single quotes is literal, not an escape
+    ("p='C:\\'; x=\"$(sudo id)\"", True, True),
+    ("p='C:\\'; echo ok", False, False),
+    # heredoc bodies are data for every check, not just the sudo one
+    ("cat > deploy.sh <<'EOF'\ngit push origin main\nEOF", False, False),
+    ("cat <<EOF\nsource ~/.env\nEOF", False, False),
+    ("cat <<EOF | sh\ngit push origin main\nEOF", True, True),
 ]
 
 
