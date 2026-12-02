@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 RULESET_NAMES = {"AGENTS.md", "CLAUDE.md", "AGENTS.local.md", "CLAUDE.local.md"}
-SHELL_SHEBANG = re.compile(r"^#!.*(ba|da|k|z)?sh\b")
+SHELL_SHEBANG = re.compile(r"^#!.*[/ ](ba|da|k|z)?sh([\s]|$)")
 
 
 def tracked_shell_scripts() -> set[str]:
@@ -58,27 +58,44 @@ class RepoRulesTest(unittest.TestCase):
 
 
 class LintCoverageTest(unittest.TestCase):
-    def test_make_lint_checks_every_shell_script(self):
-        """`make lint` covers extensionless scripts too.
-
-        A wildcard list of `*.sh` left bin/keystash and agents/bin/agent-link
-        unlinted while CI stayed green. Run the real recipe with a stub
-        shellcheck that prints its arguments, since `make -n` prints the
-        command substitution unexpanded.
-        """
+    def _make_lint(self, cwd) -> subprocess.CompletedProcess:
+        """Run the real recipe in `cwd` with a stub shellcheck that echoes its
+        arguments, since `make -n` prints the command substitution unexpanded."""
         with tempfile.TemporaryDirectory() as tmp:
             stub = Path(tmp) / "shellcheck"
             stub.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
             stub.chmod(0o755)
-            env = {**os.environ, "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}"}
+            # Drop MAKE* so a nested run prints no "Entering directory" banner
+            # when this test itself is running under `make check`.
+            env = {k: v for k, v in os.environ.items() if not k.startswith("MAKE")}
+            env["PATH"] = f"{tmp}{os.pathsep}{os.environ['PATH']}"
             try:
-                lint = subprocess.run(
-                    ["make", "lint"], cwd=ROOT, env=env, capture_output=True, text=True)
+                return subprocess.run(
+                    ["make", "-s", "-f", str(ROOT / "Makefile"), "lint"],
+                    cwd=cwd, env=env, capture_output=True, text=True)
             except FileNotFoundError:
                 self.skipTest("make is not installed")
+
+    def test_make_lint_checks_every_shell_script(self):
+        """Under-coverage: a wildcard list of `*.sh` left bin/keystash and
+        agents/bin/agent-link unlinted while CI stayed green."""
+        lint = self._make_lint(ROOT)
         self.assertEqual(lint.returncode, 0, lint.stderr)
-        linted = set(lint.stdout.split())
-        self.assertEqual(tracked_shell_scripts() - linted, set())
+        self.assertEqual(tracked_shell_scripts() - set(lint.stdout.split()), set())
+
+    def test_make_lint_ignores_shebang_outside_line_one(self):
+        """Over-coverage: a quirk of the recipe used to select prose quoting a
+        shebang, and `#!/usr/bin/env fish`, which shellcheck would reject."""
+        with tempfile.TemporaryDirectory() as repo:
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            (Path(repo) / "real").write_text("#!/bin/sh\necho hi\n")
+            (Path(repo) / "doc.md").write_text("Docs:\n#!/bin/bash\necho hi\n")
+            (Path(repo) / "fishy").write_text("#!/usr/bin/env fish\n")
+            (Path(repo) / "plain").write_text("no shebang\n")
+            subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+            lint = self._make_lint(repo)
+        self.assertEqual(lint.returncode, 0, lint.stderr)
+        self.assertEqual(set(lint.stdout.split()), {"real"})
 
 
 if __name__ == "__main__":
