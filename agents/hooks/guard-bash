@@ -296,6 +296,12 @@ def one_line(cmd: str) -> str:
             while i < len(cmd) and cmd[i] != "\n":
                 i += 1
             continue
+        elif cmd.startswith("$((", i):  # arithmetic: `<<` here is a shift
+            end = cmd.find("))", i + 3)
+            stop = len(cmd) if end == -1 else end + 2
+            out.append(cmd[i:stop])
+            i = stop
+            continue
         elif cmd.startswith("<<<", i):  # here-string: the next line is a command
             out.append("<<<")
             i += 3
@@ -366,6 +372,14 @@ def command_word(seg: list[str]) -> tuple[str, list[str]]:
 
 def check_command(seg: list[str]) -> str | None:
     word, args = command_word(seg)
+    if word in SHELLS:
+        # `bash -c 'sudo id'` and `bash <<< 'sudo id'` run the same text a
+        # heredoc does; a script fed on stdin still can't be followed.
+        for j, a in enumerate(args):
+            if a == "<<<" or a == "-c" or (
+                    a.startswith("-") and not a.startswith("--") and a.endswith("c")):
+                if j + 1 < len(args):
+                    return check(args[j + 1])
     if word == "sudo":
         return ("sudo can't prompt here. Give the user the root commands in one "
                 "copy-paste block per host and wait for them to confirm.")
@@ -383,13 +397,16 @@ def check_command(seg: list[str]) -> str | None:
 
 
 def check(cmd: str) -> str | None:
-    for inner in substitutions(cmd):
+    # one_line() decides what is data: comments, and heredoc bodies unless a
+    # shell runs them. Substitutions are scanned there too, so `# $(sudo -l)`
+    # and a quoted heredoc body stay text.
+    scan = one_line(cmd)
+    for inner in substitutions(scan):
         reason = check(inner)  # shorter each time; handles nesting
         if reason:
             return reason
-    # One scan for all three checks: heredoc bodies and comments are data here
-    # too, so a file written with a root command in it is not a root command.
-    tokens = tokenize(one_line(cmd))
+    # One scan for all three checks, so the data rules are the same for each.
+    tokens = tokenize(scan)
     reason = check_secrets(tokens)
     if reason:
         return reason

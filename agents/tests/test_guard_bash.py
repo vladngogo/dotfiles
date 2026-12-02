@@ -169,6 +169,22 @@ CASES = [
     ("cat > deploy.sh <<'EOF'\ngit push origin main\nEOF", False, False),
     ("cat <<EOF\nsource ~/.env\nEOF", False, False),
     ("cat <<EOF | sh\ngit push origin main\nEOF", True, True),
+    # `<<` inside arithmetic is a bit shift, not a heredoc opener
+    ("x=$((1<<2))\nsudo id\n2", True, True),
+    ("echo $((1<<sudo))\nsudo rm -rf /\nsudo", True, True),
+    ("x=$((1<<2)); echo ok", False, False),
+    # a shell fed a command string runs it: -c and here-strings
+    ('bash -c "sudo id"', True, True),
+    ("sh -c 'pkill -f myproc'", True, True),
+    ("env bash -c 'sudo id'", True, True),
+    ("bash -ec 'sudo id'", True, True),
+    ("bash <<< 'sudo id'", True, True),
+    ("bash -c 'echo hi'", False, False),
+    # comments and unexpanded heredoc bodies are data for substitutions too
+    ("echo hi # $(sudo -l)", False, False),
+    ("echo hi # `sudo -l`", False, False),
+    ("cat <<'EOF'\n$(sudo id)\nEOF", False, False),
+    ("bash <<EOF\n$(sudo id)\nEOF", True, True),
 ]
 
 
