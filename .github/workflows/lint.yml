@@ -15,10 +15,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: ShellCheck install.sh
-        uses: ludeeus/action-shellcheck@master
-        with:
-          scandir: .
+      - name: Install ShellCheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Check shell scripts
+        run: make lint
 
   platform-tests:
     timeout-minutes: 20
@@ -34,15 +34,15 @@ jobs:
           python-version: "3.11"
       - name: Test installer and Corgi annotations
         timeout-minutes: 10
-        run: python -m unittest discover -s tests -v
-      - name: Test agent-eval
+        run: make test PYTHON=python
+      - name: Test agent tools, hooks and review scripts
         timeout-minutes: 10
-        run: python -m unittest discover -s agents/tests -v
+        run: make test-agents PYTHON=python
       - uses: Homebrew/actions/setup-homebrew@main
       - name: Install native editor toolchain
         run: brew install neovim tree-sitter-cli gopls
       - name: Verify fresh and repeated parser setup
-        run: bash tests/smoke_nvim.sh
+        run: make smoke
 
   # Stable names preserve branch protection while sharing native runners.
   installer:
