@@ -160,17 +160,26 @@ def check_secrets(tokens: list[str]) -> str | None:
 HEREDOC_START = re.compile(r"<<-?\s*\\?(['\"]?)([\w.-]+)\1")
 REDIRECT = re.compile(r"^(&>>?|[<>]+[&|]?)$")
 KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
-# Commands that run another command, and their options that take a value.
+# Commands that run another command: their options that take a value, and how
+# many positional words to skip first (`timeout 30 sudo ...`).
 WRAPPERS = {
-    "env": {"-u", "--unset", "-C", "--chdir"},
-    "time": {"-o", "--output", "-f", "--format"},
-    "exec": {"-a"},
-    "nohup": set(),
-    "command": set(),
-    "builtin": set(),
+    "env": ({"-u", "--unset", "-C", "--chdir"}, 0),
+    "time": ({"-o", "--output", "-f", "--format"}, 0),
+    "exec": ({"-a"}, 0),
+    "nohup": (set(), 0),
+    "command": (set(), 0),
+    "builtin": (set(), 0),
+    "nice": ({"-n", "--adjustment"}, 0),
+    "setsid": (set(), 0),
+    "stdbuf": ({"-i", "--input", "-o", "--output", "-e", "--error"}, 0),
+    "timeout": ({"-s", "--signal", "-k", "--kill-after"}, 1),  # then DURATION
+    "watch": ({"-n", "--interval"}, 0),
+    "xargs": ({"-I", "-n", "-P", "-d", "-E", "-s", "-L", "-a", "--arg-file"}, 0),
 }
 LOOKUP_OPTS = {"-v", "-V"}  # `command -v sudo` only looks the name up
 ASSIGNMENT = re.compile(r"^\w+=")
+# Interpreting these means a heredoc body is code that runs, not data.
+SHELLS = {"sh", "bash", "dash", "zsh", "ksh", "ash"}
 
 
 def skip_heredocs(cmd: str, i: int, delims: list[str]) -> int:
@@ -192,17 +201,84 @@ def skip_heredocs(cmd: str, i: int, delims: list[str]) -> int:
     return end
 
 
+def enclosed(cmd: str, i: int) -> tuple[str, int]:
+    """Return the text up to the `)` closing the group that starts before `i`."""
+    depth, quote, start = 1, None, i
+    while i < len(cmd):
+        c = cmd[i]
+        if quote:
+            if c == "\\" and quote == '"':
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return cmd[start:i], i + 1
+        i += 1
+    return cmd[start:], len(cmd)
+
+
+def substitutions(cmd: str) -> list[str]:
+    """Return the commands inside `$(...)`, `<(...)`, `>(...)` and backticks.
+
+    The tokenizer keeps a quoted substitution inside one token, so `echo
+    "$(sudo id)"` looks like `echo` — but bash runs the inner command. Single
+    quotes make it literal text, and `<(..., >(...` only substitute unquoted.
+    """
+    found: list[str] = []
+    i = 0
+    quote = None
+    while i < len(cmd):
+        c = cmd[i]
+        if c == "\\":
+            i += 2
+            continue
+        if quote == "'":
+            if c == "'":
+                quote = None
+            i += 1
+            continue
+        if c == "'" and quote is None:
+            quote = "'"
+            i += 1
+            continue
+        if c == '"':
+            quote = None if quote == '"' else '"'
+            i += 1
+            continue
+        if cmd.startswith("$(", i) or (quote is None and cmd.startswith(("<(", ">("), i)):
+            inner, i = enclosed(cmd, i + 2)
+            found.append(inner)
+            continue
+        if c == "`":
+            end = cmd.find("`", i + 1)
+            if end == -1:
+                break
+            found.append(cmd[i + 1:end])
+            i = end + 1
+            continue
+        i += 1
+    return found
+
+
 def one_line(cmd: str) -> str:
     """Drop heredoc bodies and comments; turn unquoted newlines into `;`.
 
     The tokenizer treats a newline as plain whitespace, which would hide the
-    start of each command on later lines. Heredoc bodies and quoted text are
-    data, so a root command written out for the user is not a sudo call.
-    A `<<` inside quotes or a comment does not open a heredoc.
+    start of each command on later lines. Comments are always dropped, and so
+    are heredoc bodies — except when the line feeds them to a shell, where the
+    body is the code that runs. A `<<` inside quotes or a comment does not open
+    a heredoc.
     """
     out: list[str] = []
     quote = None
     pending: list[str] = []
+    line_start = 0
     i = 0
     while i < len(cmd):
         c = cmd[i]
@@ -231,9 +307,13 @@ def one_line(cmd: str) -> str:
             continue
         elif c == "\n":
             if pending:
-                i = skip_heredocs(cmd, i, pending)
+                segs = segments(tokenize("".join(out[line_start:])))
+                runs_a_shell = bool(segs) and command_word(segs[-1])[0] in SHELLS
+                if not runs_a_shell:
+                    i = skip_heredocs(cmd, i, pending)
                 pending = []
             c = " ; "
+            line_start = len(out) + 1
         out.append(c)
         i += 1
     return "".join(out)
@@ -242,6 +322,8 @@ def one_line(cmd: str) -> str:
 def command_word(seg: list[str]) -> tuple[str, list[str]]:
     i = 0
     wrapper = None
+    value_opts: set[str] = set()
+    skip = 0
     while i < len(seg):
         t = seg[i]
         nxt = seg[i + 1] if i + 1 < len(seg) else ""
@@ -251,23 +333,27 @@ def command_word(seg: list[str]) -> tuple[str, list[str]]:
         if t.isdigit() and REDIRECT.match(nxt):  # fd number, as in 2>file
             i += 1
             continue
+        name = t.split("=", 1)[0]
         if t in KEYWORDS:
-            wrapper = None
+            wrapper, value_opts, skip = None, set(), 0
         elif t in WRAPPERS:
             wrapper = t
-        elif wrapper and t.startswith("-"):
+            value_opts, skip = WRAPPERS[t]
+        elif wrapper and t.startswith("-"):  # getopt options precede positionals
             if t.startswith("--"):
-                if t in WRAPPERS[wrapper]:
+                if name in value_opts and "=" not in t:
                     i += 1
             else:
                 # Short options cluster: `env -iu HOME` is `-i -u HOME`.
                 for j, ch in enumerate(t[1:], 1):
                     if wrapper == "command" and "-" + ch in LOOKUP_OPTS:
                         return "", []
-                    if "-" + ch in WRAPPERS[wrapper]:
+                    if "-" + ch in value_opts:
                         if j == len(t) - 1:  # value is the next token
                             i += 1
                         break
+        elif skip:  # a positional word belonging to the wrapper
+            skip -= 1
         elif not ASSIGNMENT.match(t):
             break
         i += 1
@@ -295,6 +381,10 @@ def check_command(seg: list[str]) -> str | None:
 
 
 def check(cmd: str) -> str | None:
+    for inner in substitutions(cmd):
+        reason = check(inner)  # shorter each time; handles nesting
+        if reason:
+            return reason
     tokens = tokenize(cmd)
     reason = check_secrets(tokens)
     if reason:

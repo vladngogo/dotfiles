@@ -123,6 +123,41 @@ CASES = [
     ("pkill -INFO firefox", False, False),  # signal name, not -f
     ("pgrep -af server", False, False),
     ("kill 1234", False, False),
+    # transparent wrappers run the command that follows them
+    ("timeout 30 sudo apt install foo", True, True),
+    ("timeout -k 5 30 sudo reboot", True, True),  # option value, then DURATION
+    ("timeout --signal=KILL 10 sudo reboot", True, True),
+    ("nice -n 10 sudo ls", True, True),
+    ("nice sudo ls", True, True),
+    ("setsid sudo ls", True, True),
+    ("stdbuf -oL sudo ls", True, True),
+    ("watch -n 2 sudo ls", True, True),
+    ("find . | xargs sudo rm", True, True),
+    ("find . | xargs -I{} sudo rm {}", True, True),
+    ("timeout 30 sleep 5", False, False),
+    ("nice -n 10 ls", False, False),
+    ("watch -n 2 ls", False, False),
+    ("xargs -n 1 echo", False, False),
+    # command substitution runs even inside double quotes
+    ('echo "$(sudo id)"', True, True),
+    ('x="$(sudo cat /etc/foo)"', True, True),
+    ("echo `sudo id`", True, True),
+    ('echo "`sudo id`"', True, True),
+    ('echo "$(echo $(sudo id))"', True, True),  # nested
+    ('echo "$(git push origin main)"', True, True),
+    ('echo "$(cat ~/.ssh/id_ed25519)"', True, True),
+    ('echo "$(ls)"', False, False),
+    ('echo "${HOME}"', False, False),  # parameter expansion, not a command
+    ("echo '$(sudo id)'", False, False),  # single quotes: literal text
+    # process substitution runs the command too
+    ("diff <(sudo cat /etc/passwd) /tmp/x", True, True),
+    ("cat >(sudo tee /etc/foo)", True, True),
+    ("diff <(cat a) b", False, False),
+    # a heredoc fed to a shell is code, not data
+    ("bash <<'EOF'\nsudo apt install foo\nEOF", True, True),
+    ("sh <<EOF\npkill -f server\nEOF", True, True),
+    ("cat <<'EOF' | bash\nsudo reboot\nEOF", True, True),
+    ("bash -s <<'EOF'\necho hi\nEOF", False, False),
 ]
 
 
