@@ -178,7 +178,7 @@ to `corgi` too.
 Corgi normally installs its launcher at `~/.local/bin/corgi`. Ensure
 `~/.local/bin` is on PATH (open a new shell after the upstream installer updates
 your shell configuration). Run `corgi update` to update an existing installation.
-Fresh installations bootstrap release `20261030T200700Z-f539bbadd798`. To bump
+Fresh installations bootstrap release `20261106T233845Z-03c72b717526`. To bump
 that baseline, review the new versioned `releases/<version>/install.sh`, update
 both `version` and `expected` in `install_corgi()`, and rerun the checks below.
 

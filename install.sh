@@ -38,8 +38,8 @@ remove_instruction_link() {
 # ── corgi ─────────────────────────────────────────────────────
 install_corgi() (
     # Pin both the release URL and the script bytes before executing upstream code.
-    local version="20261030T200700Z-f539bbadd798"
-    local expected="f839bd299f8846d274acfdd08ddcc2dc10acf068be745f119976f56c572660f5"
+    local version="20261106T233845Z-03c72b717526"
+    local expected="480a76d9dbd0867d71d5620a492f911ae887ed3f0b197dc8716c580eed272ca9"
     local tmp actual
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
