@@ -194,6 +194,33 @@ CASES = [
     ("grep 'sudo apt' README.md", False, False),
     ("echo 'sudo ls'", False, False),
     ('git commit -m "document sudo and pkill handling"', False, False),
+    # an unquoted heredoc delimiter expands $(...) in the body
+    ("cat <<EOF\n$(sudo id)\nEOF", True, True),
+    ("cat <<EOF\n$(cat ~/.ssh/id_ed25519)\nEOF", True, True),
+    ("cat <<EOF\nsudo apt install foo\nEOF", False, False),  # plain text stays data
+    # wrappers invoked by path are still wrappers
+    ("/usr/bin/env sudo apt install foo", True, True),
+    ("/usr/bin/timeout 30 sudo ls", True, True),
+    ("/bin/nice sudo ls", True, True),
+    ("/usr/bin/xargs sudo rm", True, True),
+    ("/usr/bin/env bash <<'EOF'\nsudo id\nEOF", True, True),
+    ("/usr/bin/env ls", False, False),
+    # env's split-string runs its value, in every spelling
+    ("env --split-string='sudo id'", True, True),
+    ("env -S'sudo id'", True, True),
+    ("env -S 'sudo id'", True, True),
+    # ionice runs the command after its options
+    ("ionice -c3 sudo rm -rf /tmp/x", True, True),
+    ("ionice -c3 ls", False, False),
+    # -c with the command attached to the flag
+    ("bash -c'sudo id'", True, True),
+    ("sh -ec'pkill -f x'", True, True),
+    ("bash -c'echo hi'", False, False),
+    # xargs long spellings, and find -exec
+    ("find . | xargs --max-args 1 sudo rm", True, True),
+    ("find . -name '*.orig' -exec sudo rm {} +", True, True),
+    ("find . -name '*.orig' -exec rm {} +", False, False),
+    ("xargs --max-args 1 echo", False, False),
 ]
 
 

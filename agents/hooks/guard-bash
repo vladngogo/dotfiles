@@ -15,11 +15,15 @@ The command is tokenized like a shell would (quotes, ;, &&, ||, |) and each
 `git ... push` is checked by resolving the destination of every refspec, so
 `+main`, `refs/heads/main`, `HEAD:main`, `:main` and `-uf` are all caught.
 
-This prevents accidents, not a determined adversary: anything that hides the
-command (scripts, aliases, eval, base64) is invisible, and the current branch
-is read from `git -C <dir>` or the hook's cwd, so `cd other && git push` is
-judged against the cwd's branch. Pair with server-side branch protection, and
-use a sandbox if the agent itself is untrusted.
+This prevents accidents, not a determined adversary. It does follow the
+shapes an agent reaches for without meaning to evade: `sh -c` (attached or
+separate), a heredoc a shell runs, `$(...)` in a body with an unquoted
+delimiter, wrappers by path, `env -S`, `xargs`, and `find -exec`. It cannot
+follow `eval`, a shell reading a script from stdin (`echo 'sudo id' | bash`),
+`source` of a file, an executable invoked by path, or encoding tricks. The
+current branch is read from `git -C <dir>` or the hook's cwd, so
+`cd other && git push` is judged against the cwd's branch. Pair with
+server-side branch protection, and use a sandbox if the agent is untrusted.
 """
 from __future__ import annotations
 
@@ -163,18 +167,21 @@ KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
 # Commands that run another command: their options that take a value, and how
 # many positional words to skip first (`timeout 30 sudo ...`).
 WRAPPERS = {
-    "env": ({"-u", "--unset", "-C", "--chdir"}, 0),
+    "env": ({"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}, 0),
     "time": ({"-o", "--output", "-f", "--format"}, 0),
     "exec": ({"-a"}, 0),
     "nohup": (set(), 0),
     "command": (set(), 0),
     "builtin": (set(), 0),
     "nice": ({"-n", "--adjustment"}, 0),
+    "ionice": ({"-c", "--class", "-n", "--classdata", "-p", "--pid"}, 0),
     "setsid": (set(), 0),
     "stdbuf": ({"-i", "--input", "-o", "--output", "-e", "--error"}, 0),
     "timeout": ({"-s", "--signal", "-k", "--kill-after"}, 1),  # then DURATION
     "watch": ({"-n", "--interval"}, 0),
-    "xargs": ({"-I", "-n", "-P", "-d", "-E", "-s", "-L", "-a", "--arg-file"}, 0),
+    "xargs": ({"-I", "-n", "-P", "-d", "-E", "-s", "-L", "-a",
+               "--arg-file", "--delimiter", "--eof", "--max-args", "--max-chars",
+               "--max-lines", "--max-procs", "--process-slot-var", "--replace"}, 0),
 }
 LOOKUP_OPTS = {"-v", "-V"}  # `command -v sudo` only looks the name up
 ASSIGNMENT = re.compile(r"^\w+=")
@@ -307,7 +314,7 @@ def one_line(cmd: str) -> str:
             i += 3
             continue
         elif c == "<" and (m := HEREDOC_START.match(cmd, i)):
-            pending.append(m.group(2))
+            pending.append((m.group(2), bool(m.group(1))))  # (delimiter, quoted?)
             out.append(" ")
             i = m.end()
             continue
@@ -317,8 +324,14 @@ def one_line(cmd: str) -> str:
                 # The heredoc belongs to the command before `<<`, which need not
                 # be the last element: `bash <<EOF 2>&1 | tee log` still runs it.
                 runs_a_shell = any(command_word(s)[0] in SHELLS for s in segs)
+                end = skip_heredocs(cmd, i, [d for d, _ in pending])
                 if not runs_a_shell:
-                    i = skip_heredocs(cmd, i, pending)
+                    if any(not quoted for _, quoted in pending):
+                        # An unquoted delimiter expands the body, so `$(...)`
+                        # in it runs even though the text is data.
+                        for inner in substitutions(cmd[i:end]):
+                            out.append(" ; " + inner)
+                    i = end
                 pending = []
             c = " ; "
             line_start = len(out) + 1
@@ -327,7 +340,7 @@ def one_line(cmd: str) -> str:
     return "".join(out)
 
 
-def command_word(seg: list[str]) -> tuple[str, list[str]]:
+def command_word(seg: list[str]) -> tuple[str, list[str], str | None]:
     i = 0
     wrapper = None
     value_opts: set[str] = set()
@@ -342,11 +355,12 @@ def command_word(seg: list[str]) -> tuple[str, list[str]]:
             i += 1
             continue
         name = t.split("=", 1)[0]
-        if t in KEYWORDS:
+        base = t.rsplit("/", 1)[-1]  # /usr/bin/env is env
+        if base in KEYWORDS:
             wrapper, value_opts, skip = None, set(), 0
-        elif t in WRAPPERS:
-            wrapper = t
-            value_opts, skip = WRAPPERS[t]
+        elif base in WRAPPERS:
+            wrapper = base
+            value_opts, skip = WRAPPERS[base]
         elif wrapper and t.startswith("-"):  # getopt options precede positionals
             if t.startswith("--"):
                 if name in value_opts and "=" not in t:
@@ -355,7 +369,7 @@ def command_word(seg: list[str]) -> tuple[str, list[str]]:
                 # Short options cluster: `env -iu HOME` is `-i -u HOME`.
                 for j, ch in enumerate(t[1:], 1):
                     if wrapper == "command" and "-" + ch in LOOKUP_OPTS:
-                        return "", []
+                        return "", [], None
                     if "-" + ch in value_opts:
                         if j == len(t) - 1:  # value is the next token
                             i += 1
@@ -366,12 +380,23 @@ def command_word(seg: list[str]) -> tuple[str, list[str]]:
             break
         i += 1
     if i >= len(seg):
-        return "", []
-    return seg[i].rsplit("/", 1)[-1], seg[i + 1:]  # /usr/bin/sudo is sudo
+        return "", [], wrapper
+    # /usr/bin/sudo is sudo; wrapper reports what consumed the prefix
+    return seg[i].rsplit("/", 1)[-1], seg[i + 1:], wrapper
 
 
 def check_command(seg: list[str]) -> str | None:
-    word, args = command_word(seg)
+    word, args, wrapper = command_word(seg)
+    if wrapper == "env":
+        # `env -S'sudo id'` and `--split-string` re-split their value into a
+        # command; the attached spellings never reach the command word.
+        for j, a in enumerate(seg[1:], 1):
+            if a in ("-S", "--split-string") and j + 1 < len(seg):
+                return check(seg[j + 1])
+            if a.startswith("--split-string="):
+                return check(a.split("=", 1)[1])
+            if a.startswith("-S") and len(a) > 2:
+                return check(a[2:])
     if " " in word:
         # `watch 'sudo ls'` passes the quoted string to `sh -c`; shlex keeps it
         # as one token, so the command word here is the whole string.
@@ -380,13 +405,30 @@ def check_command(seg: list[str]) -> str | None:
             return reason
         word = word.split()[0]
     if word in SHELLS:
-        # `bash -c 'sudo id'` and `bash <<< 'sudo id'` run the same text a
-        # heredoc does; a script fed on stdin still can't be followed.
+        # `bash -c 'sudo id'`, `bash -c'sudo id'` and `bash <<< 'sudo id'` run
+        # the same text a heredoc does; a script fed on stdin can't be followed.
         for j, a in enumerate(args):
-            if a == "<<<" or a == "-c" or (
-                    a.startswith("-") and not a.startswith("--") and a.endswith("c")):
+            if a == "<<<":
                 if j + 1 < len(args):
                     return check(args[j + 1])
+            elif a.startswith("-") and not a.startswith("--") and "c" in a[1:]:
+                attached = a.split("c", 1)[1]  # `-c'id'` tokenizes as -cid
+                if attached:
+                    return check(attached)
+                if j + 1 < len(args):
+                    return check(args[j + 1])
+    if word == "find":
+        # -exec runs a command; its arguments stop at `;` (a segment boundary)
+        # or `+`.
+        for j, a in enumerate(args):
+            if a in ("-exec", "-execdir", "-ok", "-okdir"):
+                rest = []
+                for b in args[j + 1:]:
+                    if b == "+":
+                        break
+                    rest.append(b)
+                if rest:
+                    return check(" ".join(rest))
     if word == "sudo":
         return ("sudo can't prompt here. Give the user the root commands in one "
                 "copy-paste block per host and wait for them to confirm.")
