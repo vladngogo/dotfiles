@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 RULESET_NAMES = {"AGENTS.md", "CLAUDE.md", "AGENTS.local.md", "CLAUDE.local.md"}
-SHELL_SHEBANG = re.compile(r"^#!.*(ba|da|k|z)?sh\b")
+SHELL_SHEBANG = re.compile(r"^#!.*[/ ](ba|da|k|z)?sh([\s]|$)")
 
 
 def tracked_shell_scripts() -> set[str]:

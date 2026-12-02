@@ -4,13 +4,16 @@ PYTHON ?= python3
 
 check: lint test test-agents
 
-# Tracked shell scripts by suffix, plus extensionless ones found by shebang
-# (bin/keystash, agents/bin/agent-link), so a new helper needs no edit here.
+# Tracked shell scripts by suffix, plus extensionless ones found by a shebang
+# on line 1 (bin/keystash, agents/bin/agent-link), so a new helper needs no
+# edit here. awk stops at line 1 so a documentation fence quoting `#!/bin/bash`
+# is not passed to shellcheck; the `[/ ]` before the name keeps `fish` out.
 # The list is built in the recipe: make 3.81 (macOS) starts a comment at the
 # `#` of a shebang inside `$(shell ...)`.
 lint:
 	@shellcheck $$({ git ls-files '*.sh' '*.bash'; \
-		git grep -lIE '^#!.*(ba|da|k|z)?sh' -- .; } | sort -u)
+		git ls-files -z | xargs -0 awk 'FNR == 1 && /^#!.*[/ ](ba|da|k|z)?sh([[:space:]]|$$)/ { print FILENAME }'; \
+		} | sort -u)
 
 test:
 	$(PYTHON) -m unittest discover -s tests -v
