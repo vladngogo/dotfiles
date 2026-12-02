@@ -221,6 +221,16 @@ CASES = [
     ("find . -name '*.orig' -exec sudo rm {} +", True, True),
     ("find . -name '*.orig' -exec rm {} +", False, False),
     ("xargs --max-args 1 echo", False, False),
+    # `#` after an escaped space is text, so the command after `;` still runs
+    ("echo foo\\ # ; sudo id", True, True),
+    ("echo foo # ; sudo id", False, False),
+    # a whitespace-only command word must not crash the hook
+    (' " " ; sudo rm -rf /', True, True),
+    # env split-string keeps its command, and getopt abbreviations match
+    ("env -S 'A=1' sudo id", True, True),
+    ("env -iS 'sudo id'", True, True),
+    ("env --split='sudo id'", True, True),
+    ("env -S 'A=1' ls", False, False),
 ]
 
 

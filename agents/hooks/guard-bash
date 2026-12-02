@@ -52,6 +52,7 @@ PUSH_ALL = {"--all", "--mirror", "--branches"}
 def tokenize(cmd: str) -> list[str]:
     lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
+    lex.commenters = ""  # one_line() decides what is a comment; see escaped_at
     try:
         return list(lex)
     except ValueError:  # unbalanced quotes: fall back to a plain split
@@ -273,6 +274,15 @@ def substitutions(cmd: str) -> list[str]:
     return found
 
 
+def escaped_at(cmd: str, i: int) -> bool:
+    """True when cmd[i] follows an odd number of backslashes."""
+    n, k = 0, i - 1
+    while k >= 0 and cmd[k] == "\\":
+        n += 1
+        k -= 1
+    return n % 2 == 1
+
+
 def one_line(cmd: str) -> str:
     """Drop heredoc bodies and comments; turn unquoted newlines into `;`.
 
@@ -299,7 +309,7 @@ def one_line(cmd: str) -> str:
                 quote = None
         elif c in "'\"":
             quote = c
-        elif c == "#" and (i == 0 or cmd[i - 1].isspace()):
+        elif c == "#" and (i == 0 or (cmd[i - 1].isspace() and not escaped_at(cmd, i - 1))):
             while i < len(cmd) and cmd[i] != "\n":
                 i += 1
             continue
@@ -388,22 +398,30 @@ def command_word(seg: list[str]) -> tuple[str, list[str], str | None]:
 def check_command(seg: list[str]) -> str | None:
     word, args, wrapper = command_word(seg)
     if wrapper == "env":
-        # `env -S'sudo id'` and `--split-string` re-split their value into a
-        # command; the attached spellings never reach the command word.
+        # `env -S`, `--split-string` (and getopt abbreviations) and the
+        # clustered `-iS` re-split their value into a command to run.
         for j, a in enumerate(seg[1:], 1):
-            if a in ("-S", "--split-string") and j + 1 < len(seg):
-                return check(seg[j + 1])
-            if a.startswith("--split-string="):
-                return check(a.split("=", 1)[1])
-            if a.startswith("-S") and len(a) > 2:
-                return check(a[2:])
+            name = a.split("=", 1)[0]
+            value = None
+            if a in ("-S", "--split-string"):
+                value = seg[j + 1] if j + 1 < len(seg) else None
+            elif a.startswith("--") and "=" in a and "--split-string".startswith(name):
+                value = a.split("=", 1)[1]
+            elif a.startswith("-") and not a.startswith("--") and "S" in a[1:]:
+                attached = a.split("S", 1)[1]  # `-S'id'` tokenizes as -Sid
+                value = attached or (seg[j + 1] if j + 1 < len(seg) else None)
+            if value:
+                reason = check(value)
+                if reason:
+                    return reason
     if " " in word:
         # `watch 'sudo ls'` passes the quoted string to `sh -c`; shlex keeps it
         # as one token, so the command word here is the whole string.
         reason = check(word)
         if reason:
             return reason
-        word = word.split()[0]
+        parts = word.split()  # a whitespace-only word splits to nothing
+        word = parts[0] if parts else ""
     if word in SHELLS:
         # `bash -c 'sudo id'`, `bash -c'sudo id'` and `bash <<< 'sudo id'` run
         # the same text a heredoc does; a script fed on stdin can't be followed.
