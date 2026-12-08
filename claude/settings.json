@@ -65,5 +65,8 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "github@claude-plugins-official": false
   }
 }
