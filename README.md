@@ -150,13 +150,13 @@ alone. Run these from the checkout, or use `dotfiles desktop` after setup.
 | --- | ---: | --- |
 | `minimal` | 4 | Panel applets |
 | `desktop` (default) | 15 | Panel, everyday, creative and gaming apps |
-| `full` | 22 | Desktop plus extra applets, utilities and alternate VS Code and Proton Pass packages |
+| `full` | 21 | Desktop plus extra applets, utilities and the Proton Pass Flatpak |
 
 Pass `--profile minimal` or `--profile full` to each command for that selection.
 All profiles use the same COSMIC layout. Edit [the application groups](profiles/apps.json)
 to change membership. The command lists describe host tools to provision separately
 through the distribution or vendor. Some tools can also be installed as Flatpaks.
-The full profile deliberately includes both forms of VS Code and Proton Pass.
+The full profile includes both the Proton Pass command and its Flatpak.
 
 - `plan` reports missing host commands, Flatpaks and pending COSMIC settings.
   `check` also exits nonzero if any are missing or pending. Neither installs apps.
@@ -195,7 +195,7 @@ The following optional Linux commands work independently of package setup.
 | --- | --- |
 | `dotfiles desktop health` | Show unacknowledged alert counts, analyzer and health check ages, and the last successful home backup. |
 | `dotfiles desktop work` | Launch Firefox, Obsidian and ChatGPT. |
-| `dotfiles desktop develop` | Launch Ghostty and VS Code. |
+| `dotfiles desktop develop` | Launch Ghostty. |
 | `dotfiles desktop gaming` | Open Steam and Heroic. GameMode hooks stay local. |
 | `dotfiles desktop focus` | Read COSMIC Do Not Disturb. Use `focus on` or `focus off` to change it until toggled again. |
 | `dotfiles desktop backup` | Request the existing `restic-home.service` user unit. |
@@ -213,8 +213,7 @@ Launch groups resolve all desktop files before invoking `gio launch`. Edit
 `$XDG_CONFIG_HOME/dotfiles/launchers.json` (default
 `~/.config/dotfiles/launchers.json`). Use desktop IDs without extensions.
 For example, `{"work": ["firefox"]}` opens only Firefox for the work group.
-A nested list selects the first installed alternative, as in the development
-group's native and Flatpak VS Code launchers.
+A nested list selects the first installed alternative.
 
 Health reads sysbaseline's `alerts/pending.json`, config and latest daily health
 run under `$SYSBASELINE_DATA_DIR` or the XDG data directory's `sysbaseline`

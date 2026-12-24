@@ -25,7 +25,7 @@ class ProfileTest(unittest.TestCase):
             self.assertIn(app, panel)
 
     def test_profiles(self):
-        for profile, count in (("minimal", 4), ("desktop", 15), ("full", 22)):
+        for profile, count in (("minimal", 4), ("desktop", 15), ("full", 21)):
             apps = [name for group in APPS["profiles"][profile]
                     for names in APPS["groups"][group].values() for name in names]
             self.assertEqual(len(set(apps)), count)
