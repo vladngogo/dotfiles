@@ -187,6 +187,82 @@ The full profile deliberately includes both forms of VS Code and Proton Pass.
   New keys have no previous value. Writes are atomic per file. Rerun after
   an interrupted apply to finish remaining keys.
 
+### Workstation actions and tray applets
+
+The following optional Linux commands work independently of package setup.
+
+| Command | Behavior |
+| --- | --- |
+| `dotfiles desktop health` | Show unacknowledged alert counts, analyzer and health check ages, and the last successful home backup. |
+| `dotfiles desktop work` | Launch Firefox, Obsidian and ChatGPT. |
+| `dotfiles desktop develop` | Launch Ghostty and VS Code. |
+| `dotfiles desktop gaming` | Open Steam and Heroic. GameMode hooks stay local. |
+| `dotfiles desktop focus` | Read COSMIC Do Not Disturb. Use `focus on` or `focus off` to change it until toggled again. |
+| `dotfiles desktop backup` | Request the existing `restic-home.service` user unit. |
+| `dotfiles desktop recover audio` | Request the existing `fix-hdmi-audio-output.service` user unit. |
+| `dotfiles desktop recover displays` | Open COSMIC display settings and leave the layout decision to you. |
+
+Preview a launch, focus change, service request or applet management command
+with `--dry-run`. Service requests return after queuing. Use
+`systemctl --user status <unit>` to check the result. The two services above
+must already be installed. This checkout supplies neither their hardware
+configuration nor backup credentials.
+
+Launch groups resolve all desktop files before invoking `gio launch`. Edit
+[the defaults](profiles/launchers.json) or replace individual groups in
+`$XDG_CONFIG_HOME/dotfiles/launchers.json` (default
+`~/.config/dotfiles/launchers.json`). Use desktop IDs without extensions.
+For example, `{"work": ["firefox"]}` opens only Firefox for the work group.
+A nested list selects the first installed alternative, as in the development
+group's native and Flatpak VS Code launchers.
+
+Health reads sysbaseline's `alerts/pending.json`, config and latest daily health
+run under `$SYSBASELINE_DATA_DIR` or the XDG data directory's `sysbaseline`
+folder. The success marker comes from `backup_success_file`, falling back to
+`restic/home.success` under the XDG config directory. It never runs the
+analyzer, acknowledges alerts or reads backup credentials.
+
+- `--details` includes private, unacknowledged alert messages. `--json` gives
+  machine-readable results. Default output omits messages.
+- `--check` exits 1 on open unacknowledged alerts or incomplete, failed or
+  stale checks. Daily health data and backup markers expire after 48 hours.
+  Queue freshness uses three hours with hourly host monitoring and 48 hours
+  otherwise. Ages use file modification times.
+
+#### COSMIC status area
+
+The **Workstation health** applet refreshes every 30 seconds, shows alert
+details on demand and asks for confirmation before requesting a backup.
+**Desktop actions** provides launch groups, Do Not Disturb, audio recovery
+and display settings. Both use the existing Status Area via StatusNotifierItem
+and DBusMenu. They leave the panel layout and keyboard shortcuts alone.
+
+Use a Linux desktop session with system Python, GTK 3, PyGObject and the
+Ayatana AppIndicator 3 typelib. On Ubuntu and Pop!_OS the packages include
+`python3-gi`, `gir1.2-gtk-3.0` and `gir1.2-ayatanaappindicator3-0.1`.
+On Arch or CachyOS look for `python-gobject`, `gtk3` and
+[libayatana-appindicator](https://archlinux.org/packages/extra/x86_64/libayatana-appindicator/files/).
+Some releases print a deprecation warning for the GTK 3 indicator library.
+
+```bash
+dotfiles desktop applet health         # foreground, no login changes
+dotfiles desktop applet actions        # run in another terminal
+dotfiles desktop applets start both    # start as user services this session
+dotfiles desktop applets stop both     # stop for this session
+dotfiles desktop applets enable both   # start now and at login
+dotfiles desktop applets disable both  # stop and remove login enablement
+```
+
+Choose `health` or `actions` instead of `both` to manage one. Use either
+foreground or service mode for a given item. Service mode requires the
+installed `~/.local/bin/dotfiles` link and a systemd user session. Start and
+enable install a user service template if missing. Disable leaves the
+inactive template available for later. Regular setup never starts the applets.
+
+For an isolated GTK integration test, use `make smoke-tray` on Linux with
+`dbus-run-session`, Python D-Bus bindings and GTK 3's `broadwayd`.
+The test uses a disposable home, a private bus and a local display socket.
+
 ### Updates
 
 ```bash

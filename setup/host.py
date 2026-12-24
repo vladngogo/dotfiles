@@ -9,7 +9,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 
-from desktop import xdg
+from desktop_common import xdg
 
 
 def names(values):

@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: check lint test test-agents smoke
+.PHONY: check lint test test-agents smoke smoke-tray
 
 check: lint test test-agents
 
@@ -26,3 +26,6 @@ test-agents:
 # Opt-in: downloads the locked plugins and builds parsers in a disposable home.
 smoke:
 	bash tests/smoke_nvim.sh
+
+smoke-tray:
+	/usr/bin/python3 tests/smoke_tray.py
