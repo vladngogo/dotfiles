@@ -10,18 +10,13 @@ import subprocess
 import sys
 import tempfile
 
-PROFILES = Path(__file__).resolve().parents[1] / "profiles"
+from desktop_common import PROFILES, write_file, xdg
+from workstation import COMMANDS, run
+
 REMOTES = {
     "flathub": "https://dl.flathub.org/repo/flathub.flatpakrepo",
     "cosmic": "https://apt.pop-os.org/cosmic/cosmic.flatpakrepo",
 }
-
-
-def xdg(name, fallback):
-    root = Path(os.environ.get(name) or Path.home() / fallback)
-    if not root.is_absolute():
-        raise ValueError(f"{name} must be absolute")
-    return root
 
 
 def applications(data, profile):
@@ -120,17 +115,6 @@ def config_plan(root):
     return changes
 
 
-def write_file(path, value):
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
-    try:
-        with tmp:
-            tmp.write(value.encode())
-        os.replace(tmp.name, path)
-    finally:
-        Path(tmp.name).unlink(missing_ok=True)
-
-
 def apply_config(root, changes, replace):
     existing = [rel for rel, (old, _) in changes.items() if old is not None]
     if existing:
@@ -147,8 +131,11 @@ def apply_config(root, changes, replace):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] in COMMANDS:
+        return run(sys.argv[1:])
     data = json.loads((PROFILES / "apps.json").read_text())
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Additional commands: " + ", ".join(COMMANDS))
     parser.add_argument("action", choices=["plan", "check", "apps", "apply"], nargs="?", default="plan")
     parser.add_argument("--profile", choices=data["profiles"], default="desktop")
     parser.add_argument("--replace", action="store_true", help="Back up and replace conflicting settings")

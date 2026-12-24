@@ -1,0 +1,13 @@
+[Unit]
+Description=Workstation tray applet (%i)
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/bin/dotfiles desktop applet %i
+Restart=on-failure
+RestartSec=15s
+
+[Install]
+WantedBy=graphical-session.target
