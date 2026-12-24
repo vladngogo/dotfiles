@@ -1,4 +1,4 @@
-# One toolchain on Apple Silicon macOS and Ubuntu/Pop!_OS.
+# One toolchain on Apple Silicon macOS and Linux.
 brew "git"
 brew "curl"
 brew "neovim"

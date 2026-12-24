@@ -1,7 +1,7 @@
 # dotfiles
 
 One work environment for **Apple Silicon macOS** and **Ubuntu/Pop!_OS Linux**
-(x86_64 or aarch64). Tokyonight in Neovim; [Corgi](https://corgi.computer/)'s
+(x86_64 or aarch64), plus **Arch Linux and CachyOS** (x86_64). Tokyonight in Neovim; [Corgi](https://corgi.computer/)'s
 native theme and shortcuts with a Ctrl-a prefix for terminals and agents.
 Tools and keybindings travel with this repo. Accounts, connections and global
 agent instructions stay on each machine.
@@ -24,7 +24,13 @@ sudo apt-get update
 sudo apt-get install -y build-essential procps curl file git unzip fontconfig wl-clipboard xclip
 ```
 
-**Both:** if Homebrew is missing, install it using its official installer in your
+**Arch Linux / CachyOS** (x86_64) host prerequisites
+
+```bash
+sudo pacman -Syu --needed base-devel procps-ng curl file git unzip fontconfig wl-clipboard xclip
+```
+
+**All platforms:** if Homebrew is missing, install it using its official installer in your
 own terminal (it may request administrator access):
 
 ```bash
@@ -58,6 +64,78 @@ The installer adds a small managed block to Bash and Zsh startup files (includin
 `EDITOR`/`VISUAL` to `nvim` and puts the shared toolchain on PATH. Your login shell
 and terminal application remain your choice. Configure your terminal's Option/Alt
 key to send Alt if you use Alt bindings on macOS.
+
+### Linux desktop inventory
+
+Run `./setup.sh inventory` with Python 3 on Linux, including before setup.
+This command works independently of installer distro support. It prints sorted
+JSON for comparing machines. Keep reports private and outside the checkout.
+
+- APT manual marks and explicit Pacman packages include distribution defaults.
+  Flatpak rows contain the application ID and installation separated by a tab.
+  A missing command produces `null`. A failed query exits with an error.
+- Homebrew compares literal Linux formula declarations in this Brewfile with
+  the standard Linux Cellar. Other entries include dependencies.
+- COSMIC component names, v1 panel plugin IDs, local user unit names and
+  wants links describe what to investigate when rebuilding. The report omits
+  settings values, service contents, credentials and hardware configuration.
+
+Treat the inventory as a checklist. Review packages and machine-specific
+services before adding them to a portable installation profile.
+
+### Optional Linux desktop profiles
+
+Use Python 3.9+ and an existing COSMIC v1 desktop. Desktop profiles are
+independent of the CLI toolchain. Regular setup and updates leave the desktop
+alone. Run these from the checkout, or use `dotfiles desktop` after setup.
+
+```bash
+./setup.sh desktop plan
+./setup.sh desktop apps
+./setup.sh desktop apply
+./setup.sh desktop check
+```
+
+| Profile | Flatpaks | Selection |
+| --- | ---: | --- |
+| `minimal` | 4 | Panel applets |
+| `desktop` (default) | 15 | Panel, everyday, creative and gaming apps |
+| `full` | 22 | Desktop plus extra applets, utilities and alternate VS Code and Proton Pass packages |
+
+Pass `--profile minimal` or `--profile full` to each command for that selection.
+All profiles use the same COSMIC layout. Edit [the application groups](profiles/apps.json)
+to change membership. The command lists describe host tools to provision separately
+through the distribution or vendor. Some tools can also be installed as Flatpaks.
+The full profile deliberately includes both forms of VS Code and Proton Pass.
+
+- `plan` reports missing host commands, Flatpaks and pending COSMIC settings.
+  `check` also exits nonzero if any are missing or pending. Neither installs apps.
+  They check executable names and application IDs, without verifying versions,
+  remote provenance, running services or sign-in state.
+- `apps` installs missing Flatpaks for the current user, with Flatpak's normal
+  prompts. Existing system and user installations count. No apps are removed.
+  Review any missing user remotes before running the printed commands. The
+  sources are [Flathub](https://docs.flatpak.org/en/latest/using-flatpak.html)
+  and the [COSMIC applet repository](https://github.com/pop-os/cosmic-flatpak).
+- `apply` writes only the settings in [the COSMIC profile](profiles/cosmic-v1.json).
+  Run while logged out of COSMIC from a text console to avoid competing writes.
+  Each JSON string stores the original RON value for one v1 key. The profile
+  covers the dock, panel, favorites, dark and light themes, tiling, workspaces,
+  US keyboard layout with Caps as Escape, and initial shortcuts. Ghostty is
+  the terminal. The KDE Connect dock entry is optional.
+- Existing shortcut maps are always kept, including under `--replace`.
+  On a fresh account, the profile seeds Super+Left/Right for workspace changes
+  and disables Super+Print. Configure power handling and dictation separately.
+  Monitor assignments, input devices, wallpaper paths, accounts and services
+  stay local.
+- Other conflicts stop the whole apply before any settings change. After
+  reviewing the key names, `./setup.sh desktop apply --replace` backs up
+  conflicting keys below `$XDG_STATE_HOME/dotfiles` (default
+  `~/.local/state/dotfiles`) and replaces them. To recover replaced keys,
+  copy the contents of the printed backup directory into
+  `${XDG_CONFIG_HOME:-$HOME/.config}/cosmic/` while logged out.
+  New keys have no previous value. Writes are atomic per file. Rerun after
+  an interrupted apply to finish remaining keys.
 
 ### Updates
 

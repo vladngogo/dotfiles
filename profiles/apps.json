@@ -1,0 +1,89 @@
+{
+  "profiles": {
+    "minimal": [
+      "panel"
+    ],
+    "desktop": [
+      "panel",
+      "everyday",
+      "creative",
+      "gaming"
+    ],
+    "full": [
+      "panel",
+      "everyday",
+      "creative",
+      "gaming",
+      "extras",
+      "alternative-packages"
+    ]
+  },
+  "groups": {
+    "panel": {
+      "cosmic": [
+        "com.vintagetechie.CosmicExtAppletTempest",
+        "dev.daenu.CosmicExtAppletLowkeyWorkspaces",
+        "io.github.cosmic_utils.minimon-applet",
+        "io.github.hojjatabdollahi.day"
+      ]
+    },
+    "everyday": {
+      "flathub": [
+        "com.actualbudget.actual",
+        "com.calibre_ebook.calibre",
+        "com.discordapp.Discord",
+        "md.obsidian.Obsidian",
+        "me.proton.Mail",
+        "org.videolan.VLC"
+      ]
+    },
+    "creative": {
+      "flathub": [
+        "org.freecad.FreeCAD",
+        "org.gimp.GIMP"
+      ]
+    },
+    "gaming": {
+      "flathub": [
+        "com.github.Matoking.protontricks",
+        "com.heroicgameslauncher.hgl",
+        "com.usebottles.bottles"
+      ]
+    },
+    "extras": {
+      "cosmic": [
+        "com.vintagetechie.CosmicExtAppletCargoWatch",
+        "io.github.avomar.cosmic-ext-applet-bitrate",
+        "io.github.crocodile.cosmic-ext-applet-workspace-icons"
+      ],
+      "flathub": [
+        "best.ellie.StartupConfiguration",
+        "io.github.pwr_solaar.solaar"
+      ]
+    },
+    "alternative-packages": {
+      "flathub": [
+        "com.visualstudio.code",
+        "me.proton.Pass"
+      ]
+    }
+  },
+  "commands": {
+    "panel": [
+      "firefox",
+      "ghostty",
+      "claude-desktop"
+    ],
+    "everyday": [
+      "chatgpt",
+      "code",
+      "proton-pass",
+      "protonvpn-app",
+      "tailscale",
+      "restic"
+    ],
+    "gaming": [
+      "steam"
+    ]
+  }
+}

@@ -4,20 +4,37 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 action="${1:-install}"
 case "$action" in
-    install|update|apply-update|doctor|plan|connections) ;;
-    *) echo "Usage: ./setup.sh [install|update|doctor|plan|connections]" >&2; exit 64 ;;
+    desktop) shift; exec python3 "$ROOT/setup/desktop.py" "$@" ;;
+    install|update|apply-update|doctor|plan|inventory|connections) ;;
+    *) echo "Usage: ./setup.sh [install|update|doctor|plan|inventory|desktop|connections]" >&2; exit 64 ;;
 esac
 [ "$#" -le 1 ] || { echo "Expected one command" >&2; exit 64; }
 
+if [ "$action" = inventory ]; then
+    exec python3 "$ROOT/setup/inventory.py"
+fi
+
 os="$(uname -s)"
 arch="$(uname -m)"
+packages=()
 case "$os:$arch" in
     Darwin:arm64) ;;
     Darwin:*) echo "Use a native Apple Silicon terminal (uname -m must be arm64), not Rosetta." >&2; exit 1 ;;
     Linux:x86_64|Linux:aarch64)
         # shellcheck disable=SC1091
         . /etc/os-release
-        case "$ID" in ubuntu|pop) ;; *) echo "Supported Linux distributions: Ubuntu and Pop!_OS." >&2; exit 1 ;; esac
+        case "$ID" in
+            ubuntu|pop) packages=(build-essential procps) ;;
+            arch|cachyos)
+                if [ "$arch" != x86_64 ]; then
+                    echo "Arch and CachyOS require x86_64 for this setup." >&2
+                    exit 1
+                fi
+                packages=(base-devel procps-ng)
+                ;;
+            *) echo "Supported Linux distributions: Ubuntu, Pop!_OS, Arch and CachyOS." >&2; exit 1 ;;
+        esac
+        packages+=(curl file git unzip fontconfig wl-clipboard xclip)
         ;;
     *) echo "Unsupported platform: $os $arch" >&2; exit 1 ;;
 esac
@@ -30,7 +47,7 @@ if [ "$action" = plan ]; then
     printf 'Platform: %s %s\n' "$os" "$arch"
     cat "$ROOT/Brewfile"
     echo "Also: Claude Code, Codex (user-local npm), Corgi, Plannotator, shell/config links."
-    echo "Linux prerequisites: build-essential procps curl file git unzip fontconfig wl-clipboard xclip."
+    if [ "$os" = Linux ]; then echo "Linux prerequisites: ${packages[*]}"; fi
     echo "No provider accounts, endpoints, keys or login sessions are copied."
     exit 0
 fi
@@ -67,19 +84,21 @@ export PATH="$HOME/.local/share/dotfiles/npm/bin:$prefix/opt/python@3.13/libexec
 
 if [ "$action" != doctor ]; then
     if [ "$os" = Linux ]; then
-        missing=0
-        for package in build-essential procps curl file git unzip fontconfig wl-clipboard xclip; do
-            if [ "$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true)" != "install ok installed" ]; then
-                missing=1
+        if [ "$ID" = arch ] || [ "$ID" = cachyos ]; then
+            if ! pacman -Q "${packages[@]}" >/dev/null 2>&1; then
+                echo "Linux host — run this command yourself, then rerun ./setup.sh:" >&2
+                echo "sudo pacman -Syu --needed ${packages[*]}" >&2
+                exit 1
             fi
-        done
-        if [ "$missing" = 1 ]; then
-            cat >&2 <<'EOF'
-Linux host — run this block yourself, then rerun ./setup.sh:
-sudo apt-get update
-sudo apt-get install -y build-essential procps curl file git unzip fontconfig wl-clipboard xclip
-EOF
-            exit 1
+        else
+            for package in "${packages[@]}"; do
+                if [ "$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true)" != "install ok installed" ]; then
+                    echo "Linux host — run this block yourself, then rerun ./setup.sh:" >&2
+                    echo "sudo apt-get update" >&2
+                    echo "sudo apt-get install -y ${packages[*]}" >&2
+                    exit 1
+                fi
+            done
         fi
     elif ! xcode-select -p >/dev/null 2>&1; then
         echo "Mac host — run xcode-select --install, complete the installer, then rerun ./setup.sh." >&2
