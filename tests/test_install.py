@@ -97,7 +97,12 @@ exit "${FAKE_CURL_FAIL:-0}"
             (self.bin / command).symlink_to(shutil.which(command))
         self.executable(self.bin / "tree-sitter", "#!/bin/sh\necho 'tree-sitter 0.27.0'\n")
         self.executable(self.bin / "uname", '#!/bin/sh\necho "$HOST_CPU"\n')
-        self.executable(self.bin / "file", '#!/bin/sh\necho "$FILE_TYPE"\n')
+        self.executable(self.bin / "file", """#!/bin/sh
+case "$1" in
+    -*L*) echo "$FILE_TYPE" ;;
+    *) echo 'symbolic link to ../bin/tree-sitter' ;;
+esac
+""")
         for arch, description, mismatch in (
             ("x86_64", "ELF 64-bit LSB pie executable, x86-64, version 1", False),
             ("aarch64", "ELF 64-bit LSB executable, ARM aarch64", False),
