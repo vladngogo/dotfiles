@@ -83,6 +83,56 @@ JSON for comparing machines. Keep reports private and outside the checkout.
 Treat the inventory as a checklist. Review packages and machine-specific
 services before adding them to a portable installation profile.
 
+### Private hardware profile
+
+Keep hardware workarounds in a private profile on each Linux host. This is
+separate from the portable desktop commands. A new checkout never activates
+the source machine's services, sleep policy or kernel options.
+
+Create `$XDG_CONFIG_HOME/dotfiles/host.json` (default `~/.config/dotfiles/host.json`)
+with mode 0600. Use the machine's hostname and absolute home directory.
+For example, replace the placeholders and remove entries that do not apply.
+
+```json
+{
+  "hostname": "<hostname>",
+  "home": "<home>",
+  "user": [".local/bin/helper", ".config/systemd/user/helper.service"],
+  "reference": ["/etc/systemd/system/helper.service"],
+  "enabled": ["default.target.wants/helper.service"],
+  "masked": [],
+  "kernel": []
+}
+```
+
+- `user` selects home-relative text files. Include only the helpers and units
+  needed on this machine. Never list credentials or service environment files.
+- `reference` selects readable text under `/etc` or `/usr/local` for manual
+  comparison. Files in either list must be regular, at most 1 MiB, with no
+  symlinks in the path below the home or system root.
+- `enabled` checks links under the user's `systemd/user` configuration.
+  `masked` checks persistent system target masks under `/etc/systemd/system`.
+  `kernel` checks exact arguments on the running kernel command line.
+
+```bash
+dotfiles host plan
+dotfiles host capture
+dotfiles host check
+```
+
+Capture stores a private JSON snapshot of the selected text and executable
+flags under `$XDG_STATE_HOME/dotfiles/hardware` (default `~/.local/state/dotfiles/hardware`).
+Keep the profile and snapshots outside Git and include them in encrypted backups.
+Review changes before capturing a new baseline.
+
+`dotfiles host restore` recreates missing user files from the latest snapshot
+on the same host and account. Check and restore accept `--snapshot FILE` to
+select an older trusted snapshot. Changed files, a different profile or missing
+system requirements block writes. Restored files are private. Review enablement
+separately. No command creates links, starts services, edits the bootloader or
+writes system files. A reinstall with different hardware or disk identifiers
+requires a fresh review of the profile and system settings.
+
 ### Optional Linux desktop profiles
 
 Use Python 3.9+ and an existing COSMIC v1 desktop. Desktop profiles are
