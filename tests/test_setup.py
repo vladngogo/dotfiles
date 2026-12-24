@@ -268,6 +268,24 @@ class BootstrapTest(unittest.TestCase):
         self.assertEqual(result.returncode, 18)
         self.assertFalse((self.home / "brew.log").exists())
 
+    def test_arch_family_bootstrap(self):
+        self.script.write_text(self.script.read_text().replace("export PATH=", "# export PATH="))
+        self.stub("pacman", 'echo "$*" > "$HOME/query"; exit "$PACMAN_STATUS"')
+        for distro in ("arch", "cachyos"):
+            (self.base / "os-release").write_text(f"ID={distro}\n")
+            self.env.update(PACMAN_STATUS="1", BREW_FAIL="17", TEST_ARCH="x86_64")
+            packages = "base-devel procps-ng curl file git unzip fontconfig wl-clipboard xclip"
+            self.assertIn(packages, self.invoke("plan").stdout)
+            result = self.invoke()
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual((self.home / "query").read_text().strip(), "-Q " + packages)
+            self.assertIn("sudo pacman -Syu --needed " + packages, result.stderr)
+            self.assertNotIn("apt-get", result.stderr)
+            self.env["PACMAN_STATUS"] = "0"
+            self.assertEqual(self.invoke().returncode, 17)
+            self.env["TEST_ARCH"] = "aarch64"
+            self.assertIn("x86_64", self.invoke("plan").stderr)
+
     def test_missing_linux_packages_print_one_manual_root_block(self):
         self.env["PACKAGE_STATE"] = "not installed"
         # PATH is extended with the real brew prefix; force the fixture commands
