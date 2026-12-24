@@ -30,12 +30,34 @@ o.undofile       = true          -- persist undo history across sessions
 
 -- ── Bootstrap lazy.nvim ─────────────────────────────────────
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not (vim.uv or vim.loop).fs_stat(lazypath) then
-  vim.fn.system({
-    "git", "clone", "--filter=blob:none",
-    "https://github.com/folke/lazy.nvim.git",
-    "--branch=stable", lazypath,
-  })
+if not vim.uv.fs_stat(lazypath) then
+  -- The first plugin install records the running manager in the lockfile.
+  -- Start at the reviewed revision before lazy.nvim can rewrite its own pin.
+  local lockfile = vim.fn.stdpath("config") .. "/lazy-lock.json"
+  local revision = "stable"
+  if vim.fn.filereadable(lockfile) == 1 then
+    local lock = vim.json.decode(table.concat(vim.fn.readfile(lockfile), "\n"))
+    revision = lock["lazy.nvim"].commit
+    assert(#revision == 40 and revision:match("^%x+$"), "Invalid lazy.nvim commit")
+  end
+
+  vim.fn.mkdir(vim.fs.dirname(lazypath), "p")
+  local staging = assert(vim.uv.fs_mkdtemp(lazypath .. ".XXXXXX"))
+  local function git(args)
+    local output = vim.fn.system(args)
+    if vim.v.shell_error ~= 0 then
+      vim.fn.delete(staging, "rf")
+      error("lazy.nvim bootstrap failed: " .. output)
+    end
+  end
+  git({ "git", "clone", "--filter=blob:none", "--no-checkout",
+        "https://github.com/folke/lazy.nvim.git", staging })
+  git({ "git", "-C", staging, "checkout", "--detach", revision })
+  local ok, err = vim.uv.fs_rename(staging, lazypath)
+  if not ok then
+    vim.fn.delete(staging, "rf")
+    assert(vim.uv.fs_stat(lazypath), err)
+  end
 end
 vim.opt.rtp:prepend(lazypath)
 

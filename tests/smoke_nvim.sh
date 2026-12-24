@@ -14,6 +14,7 @@ unset NVIM_APPNAME VIMINIT EXINIT
 mkdir -p "$XDG_CONFIG_HOME/nvim"
 cp "$ROOT/nvim/init.lua" "$ROOT/nvim/lazy-lock.json" "$XDG_CONFIG_HOME/nvim/"
 nvim --headless -S "$ROOT/setup/plugins.lua"
+cmp "$ROOT/nvim/lazy-lock.json" "$XDG_CONFIG_HOME/nvim/lazy-lock.json"
 echo "Plugin restore passed"
 nvim --headless -S "$ROOT/setup/parsers.lua"
 echo "Fresh parsers passed"
