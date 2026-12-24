@@ -4,9 +4,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 action="${1:-install}"
 case "$action" in
+    host) shift; exec python3 "$ROOT/setup/host.py" "$@" ;;
     desktop) shift; exec python3 "$ROOT/setup/desktop.py" "$@" ;;
     install|update|apply-update|doctor|plan|inventory|connections) ;;
-    *) echo "Usage: ./setup.sh [install|update|doctor|plan|inventory|desktop|connections]" >&2; exit 64 ;;
+    *) echo "Usage: ./setup.sh [install|update|doctor|plan|inventory|host|desktop|connections]" >&2; exit 64 ;;
 esac
 [ "$#" -le 1 ] || { echo "Expected one command" >&2; exit 64; }
 
