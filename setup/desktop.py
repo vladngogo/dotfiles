@@ -48,14 +48,17 @@ def app_plan(apps, install=False):
     remotes = set(flatpak("remotes", "--user", "--columns=name"))
     missing = sorted(set(apps) - current)
     print(f"Flatpaks present: {len(apps) - len(missing)}/{len(apps)}")
+    sources = {apps[name] for name in missing}
     for remote, url in REMOTES.items():
-        names = [name for name in missing if apps[name] == remote]
-        if not names:
+        if remote in remotes:
             continue
-        if remote not in remotes:
-            print(f"flatpak remote-add --user --if-not-exists {remote} {url}")
-            if install:
-                raise ValueError("Review and add the missing user remote first")
+        if remote not in sources:
+            if remote != "flathub" or "cosmic" not in sources:
+                continue
+            print("If the COSMIC applets need a Freedesktop runtime, add Flathub for this user:")
+        print(f"flatpak remote-add --user --if-not-exists {remote} {url}", flush=True)
+    if install and sources - remotes:
+        raise ValueError("Review and add the missing user remotes first")
     for remote in REMOTES:
         names = [name for name in missing if apps[name] == remote]
         if names:

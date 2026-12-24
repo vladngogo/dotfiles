@@ -92,6 +92,25 @@ exit "${FAKE_CURL_FAIL:-0}"
         self.assertFalse(list(self.tmpdir.iterdir()), "download staging directory leaked")
         return result
 
+    def test_tree_sitter_checks_binary_architecture(self):
+        for command in ("awk", "grep"):
+            (self.bin / command).symlink_to(shutil.which(command))
+        self.executable(self.bin / "tree-sitter", "#!/bin/sh\necho 'tree-sitter 0.27.0'\n")
+        self.executable(self.bin / "uname", '#!/bin/sh\necho "$HOST_CPU"\n')
+        self.executable(self.bin / "file", '#!/bin/sh\necho "$FILE_TYPE"\n')
+        for arch, description, mismatch in (
+            ("x86_64", "ELF 64-bit LSB pie executable, x86-64, version 1", False),
+            ("aarch64", "ELF 64-bit LSB executable, ARM aarch64", False),
+            ("arm64", "Mach-O 64-bit executable x86_64", True),
+            ("arm64", "Mach-O universal binary [x86_64] [arm64]", False),
+            ("arm64", "POSIX shell script, ASCII text executable", False),
+        ):
+            with self.subTest(arch=arch, description=description):
+                self.env.update(HOST_CPU=arch, FILE_TYPE=description)
+                output = self.run_install().stdout
+                self.assertIn("tree-sitter 0.27.0 OK", output)
+                self.assertEqual("incompatible architecture" in output, mismatch)
+
     def test_fresh_install_seeds_preferences_and_links_configs(self):
         self.run_install()
         self.assertTrue(os.access(self.launcher, os.X_OK))
