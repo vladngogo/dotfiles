@@ -199,10 +199,11 @@ else
     # with no architecture of their own, and would report a false mismatch.
     host_arch="$(uname -m)"
     if command -v file >/dev/null 2>&1; then
-        ts_file_type="$(file -b "$ts_path" 2>/dev/null || true)"
+        ts_file_type="$(file -Lb "$ts_path" 2>/dev/null || true)"
         case "$ts_file_type" in
             *Mach-O*|*ELF*)
-                if ! printf '%s' "$ts_file_type" | grep -q "$host_arch"; then
+                # Linux file(1) spells uname's x86_64 as x86-64.
+                if [[ ${ts_file_type//x86-64/x86_64} != *"$host_arch"* ]]; then
                     echo "WARNING: $ts_path is not $host_arch — parsers it builds will fail"
                     echo "  to load with \"incompatible architecture\". Reinstall for $host_arch."
                 fi

@@ -55,7 +55,10 @@ class DesktopTest(unittest.TestCase):
         stub.write_text("""#!/bin/sh
 case "$1" in
     list) if [ -f "$HOME/apps" ]; then cat "$HOME/apps"; fi ;;
-    remotes) echo flathub; if [ -z "$NO_COSMIC" ]; then echo cosmic; fi ;;
+    remotes)
+        [ "$2" = "--user" ] || exit 8
+        if [ -z "$NO_FLATHUB" ]; then echo flathub; fi
+        if [ -z "$NO_COSMIC" ]; then echo cosmic; fi ;;
     install)
         [ "$2 $3" = "--user --app" ] || exit 8
         echo "$*" >> "$HOME/log"
@@ -121,3 +124,15 @@ esac
         self.env["NO_COSMIC"] = "1"
         self.assertIn("cosmic.flatpakrepo", self.invoke("apps", success=False).stdout)
         self.assertFalse((self.home / "log").exists())
+
+    def test_minimal_explains_runtime_source_without_requiring_it(self):
+        self.env.update(NO_FLATHUB="1", NO_COSMIC="1")
+        result = self.invoke("apps", "--profile", "minimal", success=False)
+        self.assertIn("flathub.flatpakrepo", result.stdout)
+        self.assertIn("cosmic.flatpakrepo", result.stdout)
+        self.assertFalse((self.home / "log").exists())
+        # A separately provisioned runtime needs no additional remote.
+        del self.env["NO_COSMIC"]
+        self.assertIn("flathub.flatpakrepo", self.invoke("plan", "--profile", "minimal").stdout)
+        self.invoke("apps", "--profile", "minimal")
+        self.assertNotIn("remote-add", self.invoke("plan", "--profile", "minimal").stdout)

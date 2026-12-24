@@ -32,6 +32,13 @@ def session():
     registered = {}
 
     class Watcher(dbus.service.Object):
+        # Ayatana 0.6 checks the host property before registering any items.
+        @dbus.service.method(dbus.PROPERTIES_IFACE, in_signature="s", out_signature="a{sv}")
+        def GetAll(self, interface):
+            if interface == WATCHER:
+                return {"IsStatusNotifierHostRegistered": dbus.Boolean(True)}
+            return {}
+
         @dbus.service.method(WATCHER, in_signature="s", out_signature="", sender_keyword="sender")
         def RegisterStatusNotifierItem(self, path, sender=None):
             registered[path.rsplit("/", 1)[-1]] = bus.get_object(sender, path, introspect=False)

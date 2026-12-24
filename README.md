@@ -37,10 +37,19 @@ own terminal (it may request administrator access):
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-Use Homebrew's standard prefix: `/opt/homebrew` on Apple Silicon or
-`/home/linuxbrew/.linuxbrew` on Linux. Setup discovers it even before it is on
-PATH. It never executes sudo; missing system prerequisites produce a block of
-commands for you to run yourself.
+Use Homebrew's standard prefix. If `brew` is not yet on PATH, substitute
+`/home/linuxbrew/.linuxbrew/bin/brew` on Linux or `/opt/homebrew/bin/brew`
+on Apple Silicon in the commands below. Setup discovers these paths
+automatically. It never executes sudo. It prints missing prerequisites
+and the commands to install them.
+
+Homebrew 6 and later require [explicit trust](https://docs.brew.sh/Tap-Trust)
+for third-party formulae in a bundle. Review the
+[OpenCode V2 formula](https://github.com/anomalyco/homebrew-tap/blob/master/opencode-v2.rb).
+If you accept it, use `brew install anomalyco/tap/opencode-v2` before setup.
+If the bundle already stopped at this formula, run
+`brew trust --formula anomalyco/tap/opencode-v2` and rerun setup.
+Both commands scope trust to that formula.
 
 ### Set up the environment
 
@@ -64,6 +73,7 @@ The installer adds a small managed block to Bash and Zsh startup files (includin
 `EDITOR`/`VISUAL` to `nvim` and puts the shared toolchain on PATH. Your login shell
 and terminal application remain your choice. Configure your terminal's Option/Alt
 key to send Alt if you use Alt bindings on macOS.
+If CachyOS starts in Fish, run `bash -l` after setup to load the managed environment.
 
 ### Linux desktop inventory
 
@@ -164,7 +174,9 @@ The full profile includes both the Proton Pass command and its Flatpak.
   remote provenance, running services or sign-in state.
 - `apps` installs missing Flatpaks for the current user, with Flatpak's normal
   prompts. Existing system and user installations count. No apps are removed.
-  Review any missing user remotes before running the printed commands. The
+  Review the printed commands for missing user remotes. The minimal profile
+  may need Flathub for the applets' Freedesktop runtime, even if Flathub
+  is already configured system-wide. The
   sources are [Flathub](https://docs.flatpak.org/en/latest/using-flatpak.html)
   and the [COSMIC applet repository](https://github.com/pop-os/cosmic-flatpak).
 - `apply` writes only the settings in [the COSMIC profile](profiles/cosmic-v1.json).

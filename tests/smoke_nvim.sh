@@ -14,7 +14,15 @@ unset NVIM_APPNAME VIMINIT EXINIT
 mkdir -p "$XDG_CONFIG_HOME/nvim"
 cp "$ROOT/nvim/init.lua" "$ROOT/nvim/lazy-lock.json" "$XDG_CONFIG_HOME/nvim/"
 nvim --headless -S "$ROOT/setup/plugins.lua"
+cmp "$ROOT/nvim/lazy-lock.json" "$XDG_CONFIG_HOME/nvim/lazy-lock.json"
 echo "Plugin restore passed"
+# Check the standalone bootstrap without installing an unpinned plugin set.
+NVIM_APPNAME=nvim-unlocked nvim --headless -u "$ROOT/nvim/init.lua" \
+    --cmd 'lua package.loaded.lazy = { setup = function() end }' -c 'qa!'
+manager="$XDG_DATA_HOME/nvim-unlocked/lazy/lazy.nvim"
+stable="$(git -C "$manager" rev-parse --verify 'refs/tags/stable^{commit}')"
+test "$(git -C "$manager" rev-parse HEAD)" = "$stable"
+echo "Standalone bootstrap passed"
 nvim --headless -S "$ROOT/setup/parsers.lua"
 echo "Fresh parsers passed"
 # A second run exercises the already-installed path too.
