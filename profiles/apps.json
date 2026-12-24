@@ -63,7 +63,6 @@
     },
     "alternative-packages": {
       "flathub": [
-        "com.visualstudio.code",
         "me.proton.Pass"
       ]
     }
@@ -76,7 +75,6 @@
     ],
     "everyday": [
       "chatgpt",
-      "code",
       "proton-pass",
       "protonvpn-app",
       "tailscale",

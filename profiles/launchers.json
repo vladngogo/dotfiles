@@ -1,5 +1,5 @@
 {
   "work": ["firefox", "md.obsidian.Obsidian", "chatgpt"],
-  "develop": ["com.mitchellh.ghostty", ["com.microsoft.VSCode", "code", "com.visualstudio.code"]],
+  "develop": ["com.mitchellh.ghostty"],
   "gaming": ["steam", "com.heroicgameslauncher.hgl"]
 }

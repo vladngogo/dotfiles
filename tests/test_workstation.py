@@ -174,14 +174,22 @@ class WorkstationTest(unittest.TestCase):
         self.cli("recover", "displays")
         self.assertEqual(self.log.read_text().splitlines(), ["launch", str(launcher)])
 
-    def test_develop_prefers_first_installed_editor(self):
+    def test_develop_launches_only_ghostty(self):
+        terminal = self.data / "applications/com.mitchellh.ghostty.desktop"
+        terminal.parent.mkdir(parents=True)
+        terminal.touch()
+        self.cli("develop")
+        self.assertEqual(self.log.read_text().splitlines(), ["launch", str(terminal)])
+
+    def test_override_prefers_first_installed_alternative(self):
+        self.write(self.cfg / "dotfiles/launchers.json",
+                   {"develop": [["test.preferred", "test.fallback"]]})
         apps = self.data / "applications"
         apps.mkdir(parents=True)
-        (apps / "com.mitchellh.ghostty.desktop").touch()
-        for name in ("com.visualstudio.code", "code", "com.microsoft.VSCode"):
+        for name in ("test.fallback", "test.preferred"):
             path = apps / (name + ".desktop")
             path.touch()
             calls = self.cli("develop", "--dry-run").splitlines()
-            self.assertEqual(len(calls), 2)
-            self.assertIn(str(path), calls[-1])
+            self.assertEqual(len(calls), 1)
+            self.assertIn(str(path), calls[0])
         self.assertFalse(self.log.exists())
