@@ -66,6 +66,7 @@ def session():
                                        "alert": {"severity": "critical", "message": "secret"}}}))
     children = []
     try:
+        # -u confines the HTTP frontend. GTK uses the separate :87 display socket.
         children.append(subprocess.Popen(["broadwayd", "-u", str(home / "http.sock"), ":87"]))
         wait_for(lambda: (home / "http.sock").is_socket())
         for kind in ("health", "actions"):
@@ -93,12 +94,37 @@ def session():
             click(kind, "Quit")
         assert all(child.wait(timeout=5) == 0 for child in children[1:])
         print("Both applets registered, exported menus, refreshed, re-registered and quit.")
+        check_details(queue)
     finally:
         watcher.remove_from_connection()
         for child in reversed(children):
             if child.poll() is None:
                 child.terminate()
                 child.wait(timeout=5)
+
+
+def check_details(queue):
+    import gc
+    sys.path.insert(0, str(ROOT / "setup"))
+    from tray import Gtk, Tray
+
+    item = Tray("health")
+    item.details()
+    gc.collect()
+    window = item.details_window
+    assert window.get_visible()
+    item.details()
+    assert item.details_window is window
+    queue.write_text(json.dumps({"new": {"acked": False,
+                                         "alert": {"severity": "warning", "message": "updated"}}}))
+    item.refresh()
+    assert "updated" in window.buffer.get_text(*window.buffer.get_bounds(), True)
+    window.destroy()
+    assert item.details_window is None
+    item.details()
+    assert item.details_window is not window and item.details_window in Gtk.Window.list_toplevels()
+    item.details_window.destroy()
+    print("Alert window survived collection, refreshed, reused and reopened.")
 
 
 if __name__ == "__main__":

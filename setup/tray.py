@@ -33,10 +33,35 @@ def dialog(title, text, confirm=False):
     return result == Gtk.ResponseType.OK
 
 
+class AlertDetails(Gtk.Window):
+    def __init__(self, title):
+        super().__init__(title=title)
+        self.set_default_size(560, 380)
+        self.set_border_width(18)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.summary = Gtk.Label(xalign=0)
+        box.pack_start(self.summary, False, False, 0)
+        scroll = Gtk.ScrolledWindow()
+        text = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                            left_margin=10, right_margin=10, top_margin=10, bottom_margin=10)
+        self.buffer = text.get_buffer()
+        self.messages = None
+        scroll.add(text)
+        box.pack_start(scroll, True, True, 0)
+        self.add(box)
+
+    def update_report(self, report):
+        self.summary.set_text("\n".join(health.summary(report)))
+        if report["alerts"] != self.messages:
+            self.messages = report["alerts"]
+            self.buffer.set_text("\n\n".join(self.messages) or "No alert details available.")
+
+
 class Tray:
     def __init__(self, kind):
         self.kind = kind
         self.last = None
+        self.details_window = None
         self.busy = False
         self.title = "Workstation health" if kind == "health" else "Desktop actions"
         self.item = Indicator.Indicator.new("dotfiles-" + kind, "system-run-symbolic",
@@ -57,6 +82,8 @@ class Tray:
     def refresh(self):
         if self.kind == "health":
             report = health.snapshot()
+            if self.details_window is not None:
+                self.details_window.update_report(report)
             state = (report["level"], health.summary(report))
             icon = ICONS[report["level"]]
         else:
@@ -98,21 +125,15 @@ class Tray:
         return True
 
     def details(self):
-        report = health.snapshot()
-        window = Gtk.Window(title=self.title)
-        window.set_default_size(560, 380)
-        window.set_border_width(18)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        box.pack_start(Gtk.Label(label="\n".join(health.summary(report)), xalign=0), False, False, 0)
-        scroll = Gtk.ScrolledWindow()
-        text = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
-                            left_margin=10, right_margin=10, top_margin=10, bottom_margin=10)
-        text.get_buffer().set_text("\n\n".join(report["alerts"]) or "No alert details available.")
-        scroll.add(text)
-        box.pack_start(scroll, True, True, 0)
-        window.add(box)
-        window.show_all()
-        window.present()
+        if self.details_window is None:
+            self.details_window = AlertDetails(title=self.title)
+            self.details_window.connect("destroy", self.details_closed)
+        self.details_window.update_report(health.snapshot())
+        self.details_window.show_all()
+        self.details_window.present()
+
+    def details_closed(self, window):
+        self.details_window = None
 
     def backup(self):
         if dialog("Start a home backup?", "This requests the existing Restic user service.", True):
